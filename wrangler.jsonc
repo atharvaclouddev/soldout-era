@@ -3,6 +3,7 @@
   "name": "soldout-era",
   "main": "src/worker.js",
   "compatibility_date": "2026-11-30",
+  "keep_vars": true,
   "assets": {
     "directory": "./public",
     "binding": "ASSETS"
@@ -15,7 +16,8 @@
     }
   ],
   "vars": {
-    "NODE_ENV": "production"
+    "NODE_ENV": "production",
+    "GOOGLE_CLIENT_ID": "474418723235-q3n787uh7g17ip3rkl28u6o971n2eul9.apps.googleusercontent.com"
   },
   "observability": {
     "enabled": true
