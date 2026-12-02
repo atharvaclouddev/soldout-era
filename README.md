@@ -1,7 +1,7 @@
 # SOLDOUT.ERA — Nightlife Guestlist, VIP & Table Booking Platform
 
 **Where Indore knows to look.**  
-A dark-themed, role-based nightclub guestlist, cover pass, and VIP table booking platform built for **SOLDOUT.ERA** (`Indore Nightlife`). Replaces manual Instagram/WhatsApp promoter DMs with instant bookings, dynamic QR passes, 0%-fee UPI payments, and single-use gate check-in.
+A dark-themed, role-based nightclub guestlist, cover pass, and VIP table booking platform built for **SOLDOUT.ERA** (`Indore Nightlife`). Ready for **Cloudflare Workers + D1** (₹0/month, zero cold sleep, unlimited bandwidth) as well as local Node development.
 
 ---
 
@@ -10,24 +10,24 @@ A dark-themed, role-based nightclub guestlist, cover pass, and VIP table booking
 ### Role-Based Access Control (RBAC)
 - **Host / Admin (`admin`):**
   - Publish and manage club nights, cutoff times, cover charges, and VIP bottle tables.
-  - Approve or cancel VIP table requests and verify UPI payments (`UTR` reference IDs).
+  - Approve or cancel VIP table requests and verify 0%-fee UPI payments (`UTR` reference IDs).
   - Track live headcount KPIs, export guestlists to CSV, and assign `guest` / `door` / `admin` roles.
-  - **Buyers CRM & Archive:** Automatically stores guest contacts across events and lets hosts archive/purge past event tickets while preserving the buyer list.
+  - **Buyers CRM & Archive:** Preserves unique guest contacts in `buyers_crm` and lets hosts purge past event tickets.
 - **Guest (`guest` — default on all signups):**
   - One-tap **Continue with Google** (OAuth 2.0) or email registration.
-  - Filter club nights by venue, join free cutoff guestlists, pay cover/table deposits via UPI QR/deep-link, and view digital **QR Passes** in **My QR Passes**.
+  - Filter club nights by venue, join free cutoff guestlists, pay cover/table deposits via UPI QR/deep-link, and access digital **QR Passes**.
 - **Door / Gate Staff (`door`):**
   - Restricted to **Gate Check-In** only.
-  - Live **Camera QR Scanner** (powered by `jsQR`) plus manual pass-code/name lookup.
-  - **Atomic single-use check-in** prevents duplicate scans or reused screenshots (`409 Conflict` if already checked in).
+  - Live **Camera QR Scanner** ([jsQR.js](public/vendor/jsQR.js)) plus manual pass-code/name lookup.
+  - **Atomic single-use check-in** blocks duplicate scans or reused screenshots (`409 Conflict`).
 
 ---
 
 ## Tech Stack
-- **Backend:** Node.js, Express 5, `qrcode`
-- **Database:** Dual-driver async layer ([db.js](db.js)) — local `node:sqlite` (`clubpass.db`) for zero-config development, or **Turso (`@libsql/client`)** for persistent free cloud hosting
-- **Auth:** `scrypt` password hashing, HMAC-SHA256 bearer tokens ([auth.js](auth.js)), and Google OAuth 2.0
-- **Frontend:** Vanilla HTML/CSS/JS ([public/](public/)) with bundled [jsQR.js](public/vendor/jsQR.js)
+- **Edge Runtime:** Cloudflare Workers (`src/worker.js`) + Workers Static Assets ([wrangler.jsonc](wrangler.jsonc))
+- **Database:** Cloudflare **D1** ([schema.sql](schema.sql), [src/db-core.js](src/db-core.js)) in production, or local `node:sqlite` (`clubpass.db`) for local development
+- **Crypto & QR:** WebCrypto `PBKDF2` + `HMAC-SHA256` ([auth.js](auth.js)) and sub-millisecond SVG QR generation (`src/api-handler.js`)
+- **Frontend:** Vanilla HTML/CSS/JS ([public/](public/))
 
 ---
 
@@ -41,12 +41,12 @@ npm start
 
 Open **http://localhost:3500**.
 
-When `NODE_ENV` is not `production` (or `DEMO_MODE=true`), a **Preview Role** switcher is available in the top bar for testing:
+When `NODE_ENV` is not `production` (or `DEMO_MODE=true`), a **Preview Role** switcher appears in the top bar:
 - **Host / Admin:** `admin@soldout.era` / `admin123`
 - **Guest:** `guest@soldout.era` / `guest123`
 - **Door Staff:** `door@soldout.era` / `door123`
 
 ---
 
-## Deployment & Google OAuth Setup
-See [DEPLOY_AND_GOOGLE_AUTH.md](DEPLOY_AND_GOOGLE_AUTH.md) for the step-by-step zero-cost guide using **Render / Vercel**, **Turso**, and **Google Cloud Console**.
+## Deploy on Cloudflare Workers + D1
+See [DEPLOY_AND_GOOGLE_AUTH.md](DEPLOY_AND_GOOGLE_AUTH.md) for the step-by-step free setup.
