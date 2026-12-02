@@ -17,7 +17,7 @@
   ],
   "vars": {
     "NODE_ENV": "production",
-    "GOOGLE_CLIENT_ID": "474418723235-q3n787uh7g17ip3rkl28u6o971n2eul9.apps.googleusercontent.com"
+    "GOOGLE_CLIENT_ID": "1084727473003-r3058agbi4v639a8jb5o9nqu4moi5k4c.apps.googleusercontent.com"
   },
   "observability": {
     "enabled": true
