@@ -52,6 +52,57 @@ function formatINR(amount) {
   return `₹${Number(amount).toLocaleString('en-IN')}`;
 }
 
+const MONTHS = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December'
+];
+
+function ordinalSuffix(day) {
+  if (day >= 11 && day <= 13) return 'th';
+  const mod = day % 10;
+  if (mod === 1) return 'st';
+  if (mod === 2) return 'nd';
+  if (mod === 3) return 'rd';
+  return 'th';
+}
+
+function formatDatePretty(isoDate) {
+  const m = String(isoDate || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return String(isoDate || '');
+  const year = Number(m[1]);
+  const monthIdx = Number(m[2]) - 1;
+  const day = Number(m[3]);
+  const monthName = MONTHS[monthIdx] || m[2];
+  const nowYear = new Date().getFullYear();
+  return year === nowYear
+    ? `${day}${ordinalSuffix(day)} ${monthName}`
+    : `${day}${ordinalSuffix(day)} ${monthName} ${year}`;
+}
+
+function formatTime12h(hhmm) {
+  const m = String(hhmm || '').match(/^(\d{1,2}):(\d{2})/);
+  if (!m) return String(hhmm || '');
+  let h = Number(m[1]);
+  const min = m[2];
+  const period = h >= 12 ? 'PM' : 'AM';
+  h = h % 12 || 12;
+  return `${h}:${min} ${period}`;
+}
+
+function formatDateTimeUtc(sqliteUtc) {
+  if (!sqliteUtc) return '';
+  const iso = String(sqliteUtc).includes('T') ? String(sqliteUtc) : `${String(sqliteUtc).replace(' ', 'T')}Z`;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return String(sqliteUtc);
+  const day = d.getDate();
+  const monthName = MONTHS[d.getMonth()];
+  let h = d.getHours();
+  const min = String(d.getMinutes()).padStart(2, '0');
+  const period = h >= 12 ? 'PM' : 'AM';
+  h = h % 12 || 12;
+  return `${day}${ordinalSuffix(day)} ${monthName}, ${h}:${min} ${period}`;
+}
+
 function showToast(message, type = 'success') {
   const el = document.getElementById('toast');
   el.textContent = message;
@@ -264,7 +315,7 @@ function renderEventsGrid() {
           <div class="tier-chip">
             <div>
               <strong>${esc(t.name)}</strong>
-              <span class="muted"> · ${t.cutoff_time ? `Cutoff ${esc(t.cutoff_time)}` : 'All Night'} · ${t.remaining} left</span>
+              <span class="muted"> · ${t.cutoff_time ? `Cutoff ${esc(formatTime12h(t.cutoff_time))}` : 'All Night'} · ${t.remaining} left</span>
             </div>
             <span class="tier-price ${t.price === 0 ? 'free' : ''}">${formatINR(t.price)}</span>
           </div>`
@@ -276,13 +327,13 @@ function renderEventsGrid() {
           <div class="event-banner" style="background: ${esc(ev.cover_gradient)}">
             <div class="event-banner-top">
               <span class="club-badge">${esc(ev.club_name)}</span>
-              <span class="city-badge">${esc(ev.city)} · ${esc(ev.event_date)}</span>
+              <span class="city-badge">${esc(ev.city)} · ${esc(formatDatePretty(ev.event_date))}</span>
             </div>
             <h3 class="event-title">${esc(ev.title)}</h3>
           </div>
           <div class="event-meta">
             <div class="meta-row">
-              <span class="meta-chip">Doors ${esc(ev.start_time)}</span>
+              <span class="meta-chip">Doors ${esc(formatTime12h(ev.start_time))}</span>
               <span class="meta-chip">${esc(ev.genre)}</span>
               <span class="meta-chip">${esc(ev.age_limit)}</span>
             </div>
@@ -338,7 +389,7 @@ function openBookingModal(eventId) {
                 <strong>${esc(t.name)}</strong>
                 <span class="role-badge role-${t.category === 'table' ? 'admin' : 'guest'}">${esc(t.category)}</span>
               </div>
-              <div class="muted" style="margin-top:0.15rem;">${esc(t.description)} ${t.cutoff_time ? `· Cutoff ${esc(t.cutoff_time)}` : ''}</div>
+              <div class="muted" style="margin-top:0.15rem;">${esc(t.description)} ${t.cutoff_time ? `· Cutoff ${esc(formatTime12h(t.cutoff_time))}` : ''}</div>
               <div class="muted">${t.remaining} ${t.category === 'table' ? 'table(s)' : 'spot(s)'} left · Max ${t.max_party_size}</div>
             </div>
             <div class="tier-price ${t.price === 0 ? 'free' : ''}">${soldOut ? 'FULL' : formatINR(t.price)}</div>
@@ -360,7 +411,7 @@ function openBookingModal(eventId) {
         <span class="club-badge">${esc(ev.club_name)} · ${esc(ev.city)}</span>
         <h2 style="margin-top:0.55rem;">${esc(ev.title)}</h2>
         <div class="meta-row" style="margin-top:0.45rem;">
-          <span class="meta-chip">${esc(ev.event_date)} · ${esc(ev.start_time)}</span>
+          <span class="meta-chip">${esc(formatDatePretty(ev.event_date))} · ${esc(formatTime12h(ev.start_time))}</span>
           <span class="meta-chip">${esc(ev.dress_code)}</span>
         </div>
       </div>
@@ -565,7 +616,7 @@ async function loadMyPasses() {
           <div>
             <span class="club-badge">${esc(b.club_name)}</span>
             <h3 style="margin-top:0.5rem;">${esc(b.event_title)}</h3>
-            <div class="muted">${esc(b.event_date)} · ${esc(b.start_time)} · ${esc(b.city)}</div>
+            <div class="muted">${esc(formatDatePretty(b.event_date))} · ${esc(formatTime12h(b.start_time))} · ${esc(b.city)}</div>
           </div>
           <span class="status-badge status-${esc(b.status)}">${esc(b.status.replace('_', ' '))}</span>
         </div>
@@ -575,14 +626,14 @@ async function loadMyPasses() {
           <div style="font-size:0.84rem;display:flex;flex-direction:column;gap:0.22rem;">
             <div><strong>Code:</strong> <code>${esc(b.booking_code)}</code></div>
             <div><strong>Tier:</strong> ${esc(b.tier_name)} (${formatINR(b.price)})</div>
-            <div><strong>Cutoff:</strong> ${esc(b.cutoff_time || 'Standard')}</div>
+            <div><strong>Cutoff:</strong> ${esc(b.cutoff_time ? formatTime12h(b.cutoff_time) : 'Standard')}</div>
             <div><strong>Party (${b.party_size}):</strong> ${esc((b.guest_names || []).join(', '))}</div>
             ${b.utr_number ? `<div><strong>UTR:</strong> <code>${esc(b.utr_number)}</code></div>` : ''}
           </div>
         </div>
 
         <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;">
-          <span class="muted">${b.checked_in_at ? `Entered at ${esc(b.checked_in_at)}` : esc(b.venue_address)}</span>
+          <span class="muted">${b.checked_in_at ? `Entered on ${esc(formatDateTimeUtc(b.checked_in_at))}` : esc(b.venue_address)}</span>
           ${
             ['confirmed', 'pending'].includes(b.status)
               ? `<button class="btn btn-danger btn-sm cancel-pass-btn" data-id="${b.id}">Cancel</button>`
@@ -726,7 +777,7 @@ function renderAdminEventsList(events) {
       <div class="admin-event-row">
         <div>
           <strong>${esc(ev.club_name)} — ${esc(ev.title)}</strong>
-          <div class="muted">${esc(ev.event_date)} · ${esc(ev.city)} · ${ev.tiers.length} tier(s)</div>
+          <div class="muted">${esc(formatDatePretty(ev.event_date))} · ${esc(ev.city)} · ${ev.tiers.length} tier(s)</div>
         </div>
         <div style="display:flex;gap:0.5rem;align-items:center;">
           <span class="status-badge ${ev.is_published ? 'status-confirmed' : 'status-cancelled'}">
@@ -1289,7 +1340,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             b.status === 'confirmed'
               ? { text: 'VALID FOR ENTRY', color: '#6ee7b7', border: '#10b981' }
               : b.status === 'checked_in'
-              ? { text: `ALREADY USED · CHECKED IN AT ${b.checked_in_at || 'GATE'}`, color: '#fca5a5', border: '#ef4444' }
+              ? { text: `ALREADY USED · CHECKED IN ${b.checked_in_at ? formatDateTimeUtc(b.checked_in_at) : 'AT GATE'}`, color: '#fca5a5', border: '#ef4444' }
               : b.status === 'pending'
               ? { text: 'PENDING HOST APPROVAL', color: '#fcd34d', border: '#f59e0b' }
               : { text: 'CANCELLED · DO NOT ADMIT', color: '#fca5a5', border: '#ef4444' };
@@ -1301,7 +1352,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 ${esc(verdict.text)}
               </div>
               <code>${esc(b.booking_code)}</code> · <strong>${esc(b.primary_guest_name)}</strong> (${b.party_size} guest/s)
-              <div class="muted">${esc(b.club_name)} (${esc(b.event_date)}) — ${esc(b.tier_name)} · Cutoff: ${esc(b.cutoff_time || 'None')}</div>
+              <div class="muted">${esc(b.club_name)} (${esc(formatDatePretty(b.event_date))}) — ${esc(b.tier_name)} · Cutoff: ${esc(b.cutoff_time ? formatTime12h(b.cutoff_time) : 'None')}</div>
               <div class="muted">Guests: ${esc((b.guest_names || []).join(', '))}</div>
             </div>
             <div style="display:flex;gap:0.5rem;align-items:center;">
