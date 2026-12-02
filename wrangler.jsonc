@@ -11,7 +11,7 @@
     {
       "binding": "DB",
       "database_name": "soldout-era-db",
-      "database_id": "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+      "database_id": "084ee742-e6a3-409f-a431-127aa31af9ba"
     }
   ],
   "vars": {
