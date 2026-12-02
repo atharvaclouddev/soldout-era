@@ -115,33 +115,29 @@ code {
 }
 
 .logo-emblem {
-  width: 44px;
-  height: 44px;
+  width: 46px;
+  height: 46px;
   border-radius: 999px;
-  background: radial-gradient(circle at 50% 35%, #1c080e 0%, #050507 80%);
+  background: #000000;
   border: 1.5px solid rgba(255, 30, 56, 0.72);
-  box-shadow: 0 0 20px rgba(225, 29, 72, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  box-shadow: 0 0 20px rgba(225, 29, 72, 0.25);
+  overflow: hidden;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
 }
 
-.logo-word {
-  font-family: 'Bebas Neue', Impact, sans-serif;
-  font-size: 0.84rem;
-  letter-spacing: 0.05em;
-  line-height: 0.9;
-  color: var(--crimson-bright);
-  text-shadow: 0 0 8px rgba(255, 30, 56, 0.55);
+.logo-emblem-lg {
+  width: 64px;
+  height: 64px;
 }
 
-.logo-sub {
-  font-size: 0.27rem;
-  letter-spacing: 0.08em;
-  color: #e4e4e7;
-  margin-top: 2px;
+.logo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 
 .brand-name {
@@ -359,39 +355,30 @@ code {
 }
 
 .emblem-ring {
-  width: 148px;
-  height: 148px;
+  width: 162px;
+  height: 162px;
   border-radius: 999px;
-  padding: 2px;
+  padding: 2.5px;
   background: linear-gradient(145deg, #ff1e38, #7f1d1d 55%, #27272a);
-  box-shadow: 0 0 42px rgba(225, 29, 72, 0.25);
+  box-shadow: 0 0 42px rgba(225, 29, 72, 0.3);
 }
 
 .emblem-inner {
   width: 100%;
   height: 100%;
   border-radius: 999px;
-  background: radial-gradient(circle at 50% 38%, #1a080e 0%, #050507 78%);
+  background: #000000;
+  overflow: hidden;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
 }
 
-.emblem-title {
-  font-family: 'Bebas Neue', sans-serif;
-  font-size: 2.4rem;
-  letter-spacing: 0.06em;
-  line-height: 0.9;
-  color: #ff1e38;
-  text-shadow: 0 0 22px rgba(255, 30, 56, 0.55);
-}
-
-.emblem-line {
-  font-size: 0.56rem;
-  letter-spacing: 0.18em;
-  color: #e4e4e7;
-  margin-top: 0.3rem;
+.hero-logo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 
 .hero-stats {
