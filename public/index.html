@@ -33,15 +33,6 @@
       </nav>
 
       <div class="topbar-right">
-        <div class="role-switcher hidden" id="demo-role-wrap" title="Local demo mode role switcher">
-          <label for="demo-role-select" class="sr-only">Demo Access Level</label>
-          <select id="demo-role-select" class="role-select">
-            <option value="">Preview Role</option>
-            <option value="admin">Host / Admin</option>
-            <option value="guest">Guest User</option>
-            <option value="door">Door Staff</option>
-          </select>
-        </div>
         <div class="auth-area" id="auth-area"></div>
       </div>
     </div>
@@ -459,15 +450,6 @@
           <input type="password" name="password" required placeholder="Enter your password" />
         </label>
         <button type="submit" class="btn btn-primary btn-lg full-w">Sign In</button>
-
-        <div class="demo-autofill hidden" id="demo-autofill-box">
-          <span class="field-label">Local Demo Quick Fill</span>
-          <div class="demo-autofill-row">
-            <button type="button" class="btn btn-secondary btn-sm quick-fill-btn" data-fill="admin">Host Admin</button>
-            <button type="button" class="btn btn-secondary btn-sm quick-fill-btn" data-fill="guest">Guest User</button>
-            <button type="button" class="btn btn-secondary btn-sm quick-fill-btn" data-fill="door">Door Staff</button>
-          </div>
-        </div>
       </form>
 
       <form id="register-form" class="auth-form">

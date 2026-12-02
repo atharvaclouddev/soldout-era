@@ -974,6 +974,7 @@ select.input {
   border-radius: 6px;
 }
 
+.role-root { background: linear-gradient(135deg, rgba(245, 158, 11, 0.25), rgba(225, 29, 72, 0.25)); color: #fde68a; border: 1px solid rgba(245, 158, 11, 0.55); }
 .role-admin { background: rgba(225, 29, 72, 0.18); color: #fda4af; border: 1px solid rgba(225, 29, 72, 0.45); }
 .role-guest { background: rgba(255, 255, 255, 0.08); color: #e4e4e7; border: 1px solid rgba(255, 255, 255, 0.18); }
 .role-door { background: rgba(245, 158, 11, 0.16); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.42); }

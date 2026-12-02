@@ -24,12 +24,6 @@ function makeQrDataUrl(text) {
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }
 
-function isDemoMode(env) {
-  if (env.DEMO_MODE === 'true') return true;
-  if (env.DEMO_MODE === 'false') return false;
-  return env.NODE_ENV !== 'production';
-}
-
 function parseCookies(cookieHeader) {
   const out = {};
   for (const pair of String(cookieHeader || '').split(';')) {
@@ -156,6 +150,12 @@ export async function handleApiRequest(request, env, db) {
       .map((e) => e.trim().toLowerCase())
       .filter(Boolean)
   );
+  const rootEmails = new Set(
+    String(env.ROOT_EMAILS || '')
+      .split(',')
+      .map((e) => e.trim().toLowerCase())
+      .filter(Boolean)
+  );
 
   // Attach authenticated user if Bearer token present
   let user = null;
@@ -187,7 +187,6 @@ export async function handleApiRequest(request, env, db) {
     const settings = await getSettings(db);
     return json({
       googleEnabled: Boolean(googleClientId && googleClientSecret),
-      demoMode: isDemoMode(env),
       upiEnabled: Boolean(settings.upi_id),
       upiId: settings.upi_id || '',
       upiName: settings.upi_name || 'SOLDOUT.ERA',
@@ -266,11 +265,12 @@ export async function handleApiRequest(request, env, db) {
     const googleSub = String(profile.sub || '');
     const name = String(profile.name || email.split('@')[0]).trim();
     const avatarUrl = String(profile.picture || '');
+    const isRootEmail = rootEmails.has(email);
     const isAdminEmail = adminEmails.has(email);
 
     let dbUser = await db.queryOne('SELECT * FROM users WHERE google_sub = ? OR email = ?', [googleSub, email]);
     if (!dbUser) {
-      const role = isAdminEmail ? 'admin' : 'guest';
+      const role = isRootEmail ? 'root' : isAdminEmail ? 'admin' : 'guest';
       const ins = await db.execute(
         `INSERT INTO users (name, email, phone, password_hash, role, google_sub, avatar_url, auth_provider)
          VALUES (?, ?, '', '', ?, ?, ?, 'google')`,
@@ -281,7 +281,7 @@ export async function handleApiRequest(request, env, db) {
         [ins.lastInsertRowid]
       );
     } else {
-      const nextRole = isAdminEmail ? 'admin' : dbUser.role;
+      const nextRole = isRootEmail ? 'root' : isAdminEmail && dbUser.role !== 'root' ? 'admin' : dbUser.role;
       await db.execute(
         `UPDATE users
          SET google_sub = COALESCE(NULLIF(?, ''), google_sub),
@@ -363,7 +363,7 @@ export async function handleApiRequest(request, env, db) {
 
   // --- Events ---
   if (method === 'GET' && path === '/api/events') {
-    const includeDrafts = url.searchParams.get('all') === '1' && user?.role === 'admin';
+    const includeDrafts = url.searchParams.get('all') === '1' && ['admin', 'root'].includes(user?.role);
     const rows = includeDrafts
       ? await db.queryAll('SELECT * FROM events ORDER BY event_date ASC, id DESC')
       : await db.queryAll('SELECT * FROM events WHERE is_published = 1 ORDER BY event_date ASC, id DESC');
@@ -374,7 +374,7 @@ export async function handleApiRequest(request, env, db) {
   const singleEventMatch = path.match(/^\/api\/events\/(\d+)$/);
   if (method === 'GET' && singleEventMatch) {
     const row = await db.queryOne('SELECT * FROM events WHERE id = ?', [Number(singleEventMatch[1])]);
-    if (!row || (!row.is_published && user?.role !== 'admin')) {
+    if (!row || (!row.is_published && !['admin', 'root'].includes(user?.role))) {
       return json({ error: 'Event not found.' }, 404);
     }
     return json({ event: await hydrateEvent(db, row) });
@@ -541,7 +541,7 @@ export async function handleApiRequest(request, env, db) {
     if (authErr) return authErr;
     const booking = await db.queryOne('SELECT * FROM bookings WHERE id = ?', [Number(cancelMatch[1])]);
     if (!booking) return json({ error: 'Booking not found.' }, 404);
-    if (booking.user_id !== user.id && user.role !== 'admin') {
+    if (booking.user_id !== user.id && !['admin', 'root'].includes(user.role)) {
       return json({ error: 'You can only cancel your own booking.' }, 403);
     }
     if (booking.status === 'checked_in') {
@@ -551,9 +551,9 @@ export async function handleApiRequest(request, env, db) {
     return json({ ok: true });
   }
 
-  // --- Admin Routes ---
+  // --- Admin / Root Routes ---
   if (path.startsWith('/api/admin/')) {
-    const roleErr = requireRole('admin');
+    const roleErr = requireRole('admin', 'root');
     if (roleErr) return roleErr;
 
     if (method === 'POST' && path === '/api/admin/events') {
@@ -721,14 +721,22 @@ export async function handleApiRequest(request, env, db) {
     if (method === 'PATCH' && admUserRoleMatch) {
       const targetId = Number(admUserRoleMatch[1]);
       const { role } = await readJsonBody(request);
-      if (!['admin', 'guest', 'door'].includes(role)) {
-        return json({ error: 'Role must be admin, guest, or door.' }, 400);
+      if (!['root', 'admin', 'guest', 'door'].includes(role)) {
+        return json({ error: 'Role must be root, admin, door, or guest.' }, 400);
       }
-      if (targetId === user.id && role !== 'admin') {
-        return json({ error: 'You cannot remove your own admin role while logged in.' }, 400);
+      const targetUser = await db.queryOne('SELECT id, role FROM users WHERE id = ?', [targetId]);
+      if (!targetUser) return json({ error: 'User not found.' }, 404);
+
+      if (targetUser.role === 'root' && user.role !== 'root') {
+        return json({ error: 'Only a Root user can modify a Root account.' }, 403);
       }
-      const info = await db.execute('UPDATE users SET role = ? WHERE id = ?', [role, targetId]);
-      if (info.changes === 0) return json({ error: 'User not found.' }, 404);
+      if ((role === 'root' || role === 'admin') && user.role !== 'root') {
+        return json({ error: 'Only Root can promote users to admin or root.' }, 403);
+      }
+      if (targetId === user.id && !['admin', 'root'].includes(role)) {
+        return json({ error: 'You cannot remove your own elevated role while logged in.' }, 400);
+      }
+      await db.execute('UPDATE users SET role = ? WHERE id = ?', [role, targetId]);
       const updated = await db.queryOne(
         'SELECT id, name, email, phone, role, auth_provider, created_at FROM users WHERE id = ?',
         [targetId]
@@ -787,7 +795,7 @@ export async function handleApiRequest(request, env, db) {
 
   // --- Door Routes ---
   if (path.startsWith('/api/door/')) {
-    const roleErr = requireRole('admin', 'door');
+    const roleErr = requireRole('root', 'admin', 'door');
     if (roleErr) return roleErr;
 
     if (method === 'GET' && path === '/api/door/lookup') {

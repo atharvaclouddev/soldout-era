@@ -3,7 +3,6 @@ const state = {
   user: null,
   config: {
     googleEnabled: false,
-    demoMode: false,
     upiEnabled: false,
     upiId: '',
     upiName: 'SOLDOUT.ERA',
@@ -18,12 +17,6 @@ const state = {
   pendingBookEventId: null,
   camStream: null,
   camRaf: null
-};
-
-const DEMO_ACCOUNTS = {
-  admin: { email: 'admin@soldout.era', password: 'admin123' },
-  guest: { email: 'guest@soldout.era', password: 'guest123' },
-  door: { email: 'door@soldout.era', password: 'door123' }
 };
 
 const BANNER_THEMES = [
@@ -101,10 +94,6 @@ async function loadConfig() {
   } catch {
     // Keep defaults
   }
-  const demoWrap = document.getElementById('demo-role-wrap');
-  const demoBox = document.getElementById('demo-autofill-box');
-  if (demoWrap) demoWrap.classList.toggle('hidden', !state.config.demoMode);
-  if (demoBox) demoBox.classList.toggle('hidden', !state.config.demoMode);
 
   if (state.config.whatsappUrl) {
     const heroWa = document.getElementById('hero-whatsapp-link');
@@ -142,7 +131,6 @@ function renderAuthUI() {
   const navAdmin = document.getElementById('nav-admin');
   const navDoor = document.getElementById('nav-door');
   const roleHint = document.getElementById('role-hint');
-  const demoSelect = document.getElementById('demo-role-select');
 
   if (!state.user) {
     authArea.innerHTML = `
@@ -152,7 +140,6 @@ function renderAuthUI() {
     navPasses.classList.add('hidden');
     navAdmin.classList.add('hidden');
     navDoor.classList.add('hidden');
-    if (demoSelect) demoSelect.value = '';
     if (roleHint) roleHint.textContent = 'Sign in with Google or Email to lock your guestlist spot';
     document.getElementById('open-login-btn').onclick = () => openAuthModal('login');
     document.getElementById('open-register-btn').onclick = () => openAuthModal('register');
@@ -161,6 +148,7 @@ function renderAuthUI() {
   }
 
   const role = state.user.role;
+  const isHost = ['admin', 'root'].includes(role);
   authArea.innerHTML = `
     <div class="user-chip">
       <span class="role-badge role-${esc(role)}">${esc(role)}</span>
@@ -169,23 +157,21 @@ function renderAuthUI() {
     <button class="btn btn-secondary btn-sm" id="logout-btn">Log Out</button>
   `;
   document.getElementById('logout-btn').onclick = logout;
-  if (demoSelect && ['admin', 'guest', 'door'].includes(role)) {
-    demoSelect.value = role;
-  }
 
   navPasses.classList.remove('hidden');
-  navAdmin.classList.toggle('hidden', role !== 'admin');
-  navDoor.classList.toggle('hidden', !['admin', 'door'].includes(role));
+  navAdmin.classList.toggle('hidden', !isHost);
+  navDoor.classList.toggle('hidden', !['root', 'admin', 'door'].includes(role));
 
   const hints = {
-    admin: 'Host Console active — list venues, verify UPI, manage CRM & staff roles.',
+    root: 'Root Owner active — full platform, host, admin promotion & gate control.',
+    admin: 'Host Console active — list venues, verify UPI, manage CRM & gate staff.',
     guest: 'Guest mode — reserve guestlists, book VIP tables & access QR passes.',
     door: 'Gate Security mode — scan QR passes or search guestlist at the door.'
   };
   if (roleHint) roleHint.textContent = hints[role] || '';
 
-  if (state.currentView === 'admin' && role !== 'admin') switchView('events');
-  if (state.currentView === 'door' && !['admin', 'door'].includes(role)) switchView('events');
+  if (state.currentView === 'admin' && !isHost) switchView('events');
+  if (state.currentView === 'door' && !['root', 'admin', 'door'].includes(role)) switchView('events');
 }
 
 function setSession(token, user) {
@@ -622,7 +608,7 @@ async function loadMyPasses() {
 
 // --- Admin Studio ---
 async function loadAdminPanel() {
-  if (state.user?.role !== 'admin') return;
+  if (!['admin', 'root'].includes(state.user?.role)) return;
   const [{ events }, { bookings, stats }, { users }, { buyers }, { settings }] = await Promise.all([
     api('/api/events?all=1'),
     api('/api/admin/bookings'),
@@ -803,9 +789,24 @@ function renderAdminBuyersTable(buyers) {
 
 function renderAdminUsersTable(users) {
   const tbody = document.getElementById('admin-users-body');
+  const isRoot = state.user?.role === 'root';
   tbody.innerHTML = users
-    .map(
-      (u) => `
+    .map((u) => {
+      const locked = !isRoot && ['root', 'admin'].includes(u.role);
+      const options = isRoot
+        ? `
+            <option value="guest" ${u.role === 'guest' ? 'selected' : ''}>guest</option>
+            <option value="door" ${u.role === 'door' ? 'selected' : ''}>door</option>
+            <option value="admin" ${u.role === 'admin' ? 'selected' : ''}>admin</option>
+            <option value="root" ${u.role === 'root' ? 'selected' : ''}>root</option>
+          `
+        : `
+            <option value="guest" ${u.role === 'guest' ? 'selected' : ''}>guest</option>
+            <option value="door" ${u.role === 'door' ? 'selected' : ''}>door</option>
+            ${u.role === 'admin' ? '<option value="admin" selected>admin</option>' : ''}
+            ${u.role === 'root' ? '<option value="root" selected>root</option>' : ''}
+          `;
+      return `
       <tr>
         <td>
           <div class="avatar-cell">
@@ -817,14 +818,12 @@ function renderAdminUsersTable(users) {
         <td><span class="muted">${esc(u.auth_provider || 'local')}</span></td>
         <td><span class="role-badge role-${esc(u.role)}">${esc(u.role)}</span></td>
         <td>
-          <select class="input user-role-select" data-user-id="${u.id}" style="max-width:140px;">
-            <option value="guest" ${u.role === 'guest' ? 'selected' : ''}>guest</option>
-            <option value="door" ${u.role === 'door' ? 'selected' : ''}>door</option>
-            <option value="admin" ${u.role === 'admin' ? 'selected' : ''}>admin</option>
+          <select class="input user-role-select" data-user-id="${u.id}" style="max-width:140px;" ${locked ? 'disabled' : ''}>
+            ${options}
           </select>
         </td>
-      </tr>`
-    )
+      </tr>`;
+    })
     .join('');
 
   tbody.querySelectorAll('.user-role-select').forEach((sel) => {
@@ -984,7 +983,7 @@ function stopDoorScanner() {
 }
 
 async function loadDoorRecent() {
-  if (!['admin', 'door'].includes(state.user?.role)) return;
+  if (!['root', 'admin', 'door'].includes(state.user?.role)) return;
   const { bookings } = await api('/api/door/recent');
   const wrap = document.getElementById('door-recent-list');
   if (!bookings.length) {
@@ -1059,41 +1058,11 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Google Login button
   document.getElementById('google-login-btn').onclick = () => {
     if (!state.config.googleEnabled) {
-      showToast('Add GOOGLE_CLIENT_ID & GOOGLE_CLIENT_SECRET to .env to enable 1-click Google Sign-In.', 'error');
+      showToast('Google Sign-In is not configured on the server yet.', 'error');
       return;
     }
     window.location.href = '/api/auth/google';
   };
-
-  // Demo role switcher (visible only when demoMode=true)
-  const demoSelect = document.getElementById('demo-role-select');
-  demoSelect.onchange = async () => {
-    const chosen = demoSelect.value;
-    if (!chosen) return;
-    const creds = DEMO_ACCOUNTS[chosen];
-    try {
-      const { token, user } = await api('/api/auth/login', {
-        method: 'POST',
-        body: JSON.stringify(creds)
-      });
-      setSession(token, user);
-      showToast(`Switched to ${user.role.toUpperCase()}: ${user.name}`);
-      if (user.role === 'admin') await switchView('admin');
-      else if (user.role === 'door') await switchView('door');
-      else await switchView('events');
-    } catch (err) {
-      showToast(err.message, 'error');
-    }
-  };
-
-  document.querySelectorAll('.quick-fill-btn').forEach((btn) => {
-    btn.onclick = () => {
-      const creds = DEMO_ACCOUNTS[btn.dataset.fill];
-      const form = document.getElementById('login-form');
-      form.querySelector('input[name="email"]').value = creds.email;
-      form.querySelector('input[name="password"]').value = creds.password;
-    };
-  });
 
   document.getElementById('search-events').oninput = (e) => {
     state.searchQuery = e.target.value;
@@ -1122,7 +1091,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const id = state.pendingBookEventId;
         state.pendingBookEventId = null;
         openBookingModal(id);
-      } else if (user.role === 'admin') {
+      } else if (['admin', 'root'].includes(user.role)) {
         switchView('admin');
       } else if (user.role === 'door') {
         switchView('door');

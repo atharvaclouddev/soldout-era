@@ -39,7 +39,7 @@ const SCHEMA_STATEMENTS = [
     email TEXT NOT NULL UNIQUE,
     phone TEXT DEFAULT '',
     password_hash TEXT NOT NULL DEFAULT '',
-    role TEXT NOT NULL CHECK(role IN ('admin', 'guest', 'door')),
+    role TEXT NOT NULL CHECK(role IN ('root', 'admin', 'guest', 'door')),
     google_sub TEXT DEFAULT '',
     avatar_url TEXT DEFAULT '',
     auth_provider TEXT NOT NULL DEFAULT 'local',
@@ -189,13 +189,22 @@ export async function upsertBuyerCrm(db, { email, name, phone, eventLabel, promo
 }
 
 async function seedInitialData(db, env) {
-  const adminPass = env.ADMIN_PASSWORD || 'admin123';
-  const [adminHash, guestHash, doorHash] = await Promise.all([
+  const rootPass = env.ROOT_PASSWORD || 'RootEra#2026!';
+  const adminPass = env.ADMIN_PASSWORD || 'HostEra#2026!';
+  const doorPass = env.DOOR_PASSWORD || 'GateEra#2026!';
+  const guestPass = env.GUEST_PASSWORD || 'GuestEra#2026!';
+
+  const [rootHash, adminHash, guestHash, doorHash] = await Promise.all([
+    hashPassword(rootPass),
     hashPassword(adminPass),
-    hashPassword('guest123'),
-    hashPassword('door123')
+    hashPassword(guestPass),
+    hashPassword(doorPass)
   ]);
 
+  await db.execute(
+    'INSERT INTO users (name, email, phone, password_hash, role, auth_provider) VALUES (?, ?, ?, ?, ?, ?)',
+    ['Root Owner', 'root@soldout.era', '+91 98000 00001', rootHash, 'root', 'local']
+  );
   const adminRes = await db.execute(
     'INSERT INTO users (name, email, phone, password_hash, role, auth_provider) VALUES (?, ?, ?, ?, ?, ?)',
     ['SoldOut Host (Admin)', 'admin@soldout.era', '+91 98765 43210', adminHash, 'admin', 'local']
@@ -206,7 +215,7 @@ async function seedInitialData(db, env) {
   );
   await db.execute(
     'INSERT INTO users (name, email, phone, password_hash, role, auth_provider) VALUES (?, ?, ?, ?, ?, ?)',
-    ['Gate Security', 'door@soldout.era', '+91 99000 11223', doorHash, 'door', 'local']
+    ['Gate Security', 'gate@soldout.era', '+91 99000 11223', doorHash, 'door', 'local']
   );
 
   const adminId = adminRes.lastInsertRowid;

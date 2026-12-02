@@ -1,50 +1,65 @@
-# Deploying SOLDOUT.ERA on Cloudflare Workers + D1 (₹0/month)
+# Step-by-Step Guide: Host SOLDOUT.ERA Free on Cloudflare + Google Sign-In
 
-## 1. Create Your Free Cloudflare D1 Database (500 MB/DB, 5M reads/day)
-1. Sign up / log in at [dash.cloudflare.com](https://dash.cloudflare.com) (no credit card needed).
-2. Go to **Storage & Databases → D1 SQL Database → Create Database**:
-   - Name: `soldout-era-db`
-   - Copy the **Database ID** (UUID).
-3. Open [wrangler.jsonc](wrangler.jsonc) in your GitHub repo (`atharvaclouddev/soldout-era`) and replace `REPLACE_WITH_YOUR_D1_DATABASE_ID` with your actual D1 Database ID, then commit/push.
+## Step 1: Create Your Free Cloudflare D1 Database
+1. Log in / sign up at **[dash.cloudflare.com](https://dash.cloudflare.com)** *(no credit card required)*.
+2. In the left sidebar, click **Storage & Databases → D1 SQL Database → Create Database**.
+3. Name it **`soldout-era-db`** → click **Create**.
+4. Copy the **Database ID** (looks like `a1b2c3d4-...`).
+5. Open **[wrangler.jsonc](https://github.com/atharvaclouddev/soldout-era/blob/main/wrangler.jsonc)** in your GitHub repo (`atharvaclouddev/soldout-era`), replace `REPLACE_WITH_YOUR_D1_DATABASE_ID` with your copied Database ID, and commit the change.
 
-*(Tip: The app automatically initializes all tables and indexes on the first request, or you can paste `schema.sql` into D1 Console.)*
+*(Tables, indexes, and the initial 4 role accounts are automatically created on the very first request to `/api/*`.)*
 
 ---
 
-## 2. Connect GitHub to Cloudflare Workers (Auto-Deploys on Every Push)
-1. In Cloudflare Dashboard → **Workers & Pages → Create → Continue with GitHub**.
-2. Select repository **`atharvaclouddev/soldout-era`**.
-3. Build settings:
-   - **Build command:** `npm install` *(or leave empty if no build step needed)*
+## Step 2: Deploy the Website from GitHub to Cloudflare Workers
+1. In Cloudflare Dashboard, go to **Compute (Workers) → Workers & Pages → Create**.
+2. Choose **Import a repository / Continue with GitHub** and select **`atharvaclouddev/soldout-era`**.
+3. Set:
+   - **Build command:** `npm install`
    - **Deploy command:** `npx wrangler deploy`
-4. Click **Deploy**.
-5. Once deployed, copy your live `https://soldout-era.<your-subdomain>.workers.dev` URL.
+4. Click **Save and Deploy**.
+5. Once complete, copy your live URL:  
+   `https://soldout-era.<your-subdomain>.workers.dev`
 
 ---
 
-## 3. Set Secrets & Environment Variables in Cloudflare
-Go to your Worker → **Settings → Variables and Secrets** and add:
-- **Secret:** `CLUBPASS_SECRET` = *(any long random 32+ character string)*
-- **Variable:** `APP_BASE_URL` = `https://soldout-era.<your-subdomain>.workers.dev`
-- **Variable:** `ADMIN_EMAILS` = `yourgmail@gmail.com,friendgmail@gmail.com` *(auto-grants Host Admin on Google Sign-In)*
-- **Secret:** `GOOGLE_CLIENT_ID` = *(from Step 4 below)*
-- **Secret:** `GOOGLE_CLIENT_SECRET` = *(from Step 4 below)*
-
-*(Note: `NODE_ENV=production` and `DEMO_MODE=false` are already set in `wrangler.jsonc` so strangers never see demo role switchers.)*
-
----
-
-## 4. Enable Free Google Sign-In (~3 minutes)
-1. Go to [Google Cloud Console](https://console.cloud.google.com/) → create a free project (`SOLDOUT-ERA`).
-2. **APIs & Services → OAuth consent screen**:
-   - Choose **External** → fill App Name (`SOLDOUT.ERA`) & your Gmail → Save → click **Publish App**.
-3. **Credentials → Create Credentials → OAuth client ID → Web application**:
+## Step 3: Set Up Free Google Account Login (~3 minutes)
+1. Go to **[console.cloud.google.com](https://console.cloud.google.com/)** → create a project (e.g. `SOLDOUT-ERA`).
+2. Left menu → **APIs & Services → OAuth consent screen**:
+   - Choose **External** → click **Create**.
+   - App Name: `SOLDOUT.ERA`
+   - User Support Email & Developer Contact Email: your Gmail → **Save and Continue** through Scopes/Test Users → click **Back to Dashboard**.
+   - Click **Publish App** (so any guest with a Gmail account can sign in).
+3. Left menu → **APIs & Services → Credentials → + Create Credentials → OAuth client ID**:
+   - Application type: **Web application**
    - **Authorized JavaScript origins:**
-     - `http://localhost:3500`
      - `https://soldout-era.<your-subdomain>.workers.dev`
+     - `http://localhost:3500` *(optional for local testing)*
    - **Authorized redirect URIs:**
-     - `http://localhost:3500/api/auth/google/callback`
      - `https://soldout-era.<your-subdomain>.workers.dev/api/auth/google/callback`
-4. Copy the **Client ID** and **Client Secret** into Cloudflare Worker **Variables and Secrets**.
+     - `http://localhost:3500/api/auth/google/callback` *(optional for local testing)*
+4. Click **Create** and copy the **Client ID** and **Client Secret**.
 
-Sign in with Google using an email listed in `ADMIN_EMAILS` → open **Host Console → UPI & Settings** to enter your UPI ID and start taking passes!
+---
+
+## Step 4: Add Variables & Secrets in Cloudflare Worker
+In Cloudflare Dashboard → **Workers & Pages → `soldout-era` → Settings → Variables and Secrets**, add:
+
+| Type | Name | Value |
+| :--- | :--- | :--- |
+| **Secret** | `CLUBPASS_SECRET` | Any random 32+ character string |
+| **Variable** | `APP_BASE_URL` | `https://soldout-era.<your-subdomain>.workers.dev` |
+| **Variable** | `ROOT_EMAILS` | `yourgmail@gmail.com` *(auto-gets `root` role on Google login)* |
+| **Variable** | `ADMIN_EMAILS` | `friendgmail@gmail.com` *(auto-gets `admin` role on Google login)* |
+| **Secret** | `GOOGLE_CLIENT_ID` | *(from Step 3)* |
+| **Secret** | `GOOGLE_CLIENT_SECRET` | *(from Step 3)* |
+
+*(Optional: you can also set `ROOT_PASSWORD`, `ADMIN_PASSWORD`, `DOOR_PASSWORD`, `GUEST_PASSWORD` before first boot, or change passwords / roles after.)*
+
+---
+
+## Step 5: Go Live & Configure UPI
+1. Open your live `.workers.dev` URL.
+2. Click **Sign In → Continue with Google** using your `ROOT_EMAILS` Gmail (or use the `root` credentials).
+3. Open **Host Console → UPI & Settings**, enter your UPI ID (`yourid@okaxis`), and click **Save Settings**.
+4. Share your live link in `@soldout.era`’s Instagram bio!

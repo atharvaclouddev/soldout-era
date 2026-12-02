@@ -15,8 +15,7 @@
     }
   ],
   "vars": {
-    "NODE_ENV": "production",
-    "DEMO_MODE": "false"
+    "NODE_ENV": "production"
   },
   "observability": {
     "enabled": true

@@ -4,7 +4,7 @@ CREATE TABLE IF NOT EXISTS users (
   email TEXT NOT NULL UNIQUE,
   phone TEXT DEFAULT '',
   password_hash TEXT NOT NULL DEFAULT '',
-  role TEXT NOT NULL CHECK(role IN ('admin', 'guest', 'door')),
+  role TEXT NOT NULL CHECK(role IN ('root', 'admin', 'guest', 'door')),
   google_sub TEXT DEFAULT '',
   avatar_url TEXT DEFAULT '',
   auth_provider TEXT NOT NULL DEFAULT 'local',
