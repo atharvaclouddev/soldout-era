@@ -1,0 +1,6 @@
+node_modules/
+.env
+clubpass.db
+clubpass.db-wal
+clubpass.db-shm
+.DS_Store

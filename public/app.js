@@ -1,0 +1,1363 @@
+const state = {
+  token: localStorage.getItem('soldout_token') || '',
+  user: null,
+  config: {
+    googleEnabled: false,
+    demoMode: false,
+    upiEnabled: false,
+    upiId: '',
+    upiName: 'SOLDOUT.ERA',
+    whatsappUrl: 'https://chat.whatsapp.com/J6eEX65ZulnGVgOgJtkHe6'
+  },
+  events: [],
+  adminBookings: null,
+  adminBuyers: [],
+  selectedVenue: 'All',
+  searchQuery: '',
+  currentView: 'events',
+  pendingBookEventId: null,
+  camStream: null,
+  camRaf: null
+};
+
+const DEMO_ACCOUNTS = {
+  admin: { email: 'admin@soldout.era', password: 'admin123' },
+  guest: { email: 'guest@soldout.era', password: 'guest123' },
+  door: { email: 'door@soldout.era', password: 'door123' }
+};
+
+const BANNER_THEMES = [
+  { name: 'Blood Crimson', gradient: 'linear-gradient(145deg, #991b1b 0%, #3b0712 52%, #070709 100%)' },
+  { name: 'Scarlet Smoke', gradient: 'linear-gradient(145deg, #be123c 0%, #27090f 55%, #070709 100%)' },
+  { name: 'Obsidian Ember', gradient: 'linear-gradient(145deg, #7f1d1d 0%, #18181b 55%, #070709 100%)' },
+  { name: 'Rose Noir', gradient: 'linear-gradient(145deg, #9f1239 0%, #1f0a10 55%, #070709 100%)' }
+];
+
+// --- Utilities ---
+function esc(str) {
+  return String(str ?? '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+function initials(name) {
+  return (
+    String(name || 'G')
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((p) => p[0]?.toUpperCase() || '')
+      .join('') || 'G'
+  );
+}
+
+function formatINR(amount) {
+  if (!amount || Number(amount) === 0) return 'FREE';
+  return `₹${Number(amount).toLocaleString('en-IN')}`;
+}
+
+function showToast(message, type = 'success') {
+  const el = document.getElementById('toast');
+  el.textContent = message;
+  el.className = `toast ${type}`;
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(() => el.classList.add('hidden'), 4200);
+}
+
+async function api(path, options = {}) {
+  const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
+  if (state.token) headers.Authorization = `Bearer ${state.token}`;
+  const res = await fetch(path, { ...options, headers });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || `Request failed (${res.status})`);
+  }
+  return data;
+}
+
+// --- Runtime Config & OAuth Hash Handling ---
+function consumeAuthHash() {
+  const hash = window.location.hash || '';
+  if (!hash.includes('auth_token=') && !hash.includes('auth_error=')) return;
+  const params = new URLSearchParams(hash.slice(1));
+  const token = params.get('auth_token');
+  const err = params.get('auth_error');
+  history.replaceState(null, '', window.location.pathname + window.location.search);
+  if (token) {
+    state.token = token;
+    localStorage.setItem('soldout_token', token);
+    showToast('Signed in with Google!', 'success');
+  } else if (err) {
+    showToast(err, 'error');
+  }
+}
+
+async function loadConfig() {
+  try {
+    state.config = await api('/api/config');
+  } catch {
+    // Keep defaults
+  }
+  const demoWrap = document.getElementById('demo-role-wrap');
+  const demoBox = document.getElementById('demo-autofill-box');
+  if (demoWrap) demoWrap.classList.toggle('hidden', !state.config.demoMode);
+  if (demoBox) demoBox.classList.toggle('hidden', !state.config.demoMode);
+
+  if (state.config.whatsappUrl) {
+    const heroWa = document.getElementById('hero-whatsapp-link');
+    const footWa = document.getElementById('footer-whatsapp-link');
+    if (heroWa) heroWa.href = state.config.whatsappUrl;
+    if (footWa) footWa.href = state.config.whatsappUrl;
+  }
+}
+
+// --- Auth & Navigation ---
+async function initAuth() {
+  if (!state.token) {
+    state.user = null;
+    renderAuthUI();
+    return;
+  }
+  try {
+    const { user } = await api('/api/auth/me');
+    state.user = user;
+    if (!user) {
+      state.token = '';
+      localStorage.removeItem('soldout_token');
+    }
+  } catch {
+    state.token = '';
+    state.user = null;
+    localStorage.removeItem('soldout_token');
+  }
+  renderAuthUI();
+}
+
+function renderAuthUI() {
+  const authArea = document.getElementById('auth-area');
+  const navPasses = document.getElementById('nav-passes');
+  const navAdmin = document.getElementById('nav-admin');
+  const navDoor = document.getElementById('nav-door');
+  const roleHint = document.getElementById('role-hint');
+  const demoSelect = document.getElementById('demo-role-select');
+
+  if (!state.user) {
+    authArea.innerHTML = `
+      <button class="btn btn-secondary btn-sm" id="open-login-btn">Sign In</button>
+      <button class="btn btn-primary btn-sm" id="open-register-btn">Get Pass</button>
+    `;
+    navPasses.classList.add('hidden');
+    navAdmin.classList.add('hidden');
+    navDoor.classList.add('hidden');
+    if (demoSelect) demoSelect.value = '';
+    if (roleHint) roleHint.textContent = 'Sign in with Google or Email to lock your guestlist spot';
+    document.getElementById('open-login-btn').onclick = () => openAuthModal('login');
+    document.getElementById('open-register-btn').onclick = () => openAuthModal('register');
+    if (['passes', 'admin', 'door'].includes(state.currentView)) switchView('events');
+    return;
+  }
+
+  const role = state.user.role;
+  authArea.innerHTML = `
+    <div class="user-chip">
+      <span class="role-badge role-${esc(role)}">${esc(role)}</span>
+      <span>${esc(state.user.name)}</span>
+    </div>
+    <button class="btn btn-secondary btn-sm" id="logout-btn">Log Out</button>
+  `;
+  document.getElementById('logout-btn').onclick = logout;
+  if (demoSelect && ['admin', 'guest', 'door'].includes(role)) {
+    demoSelect.value = role;
+  }
+
+  navPasses.classList.remove('hidden');
+  navAdmin.classList.toggle('hidden', role !== 'admin');
+  navDoor.classList.toggle('hidden', !['admin', 'door'].includes(role));
+
+  const hints = {
+    admin: 'Host Console active — list venues, verify UPI, manage CRM & staff roles.',
+    guest: 'Guest mode — reserve guestlists, book VIP tables & access QR passes.',
+    door: 'Gate Security mode — scan QR passes or search guestlist at the door.'
+  };
+  if (roleHint) roleHint.textContent = hints[role] || '';
+
+  if (state.currentView === 'admin' && role !== 'admin') switchView('events');
+  if (state.currentView === 'door' && !['admin', 'door'].includes(role)) switchView('events');
+}
+
+function setSession(token, user) {
+  state.token = token;
+  state.user = user;
+  localStorage.setItem('soldout_token', token);
+  renderAuthUI();
+}
+
+function logout() {
+  stopDoorScanner();
+  state.token = '';
+  state.user = null;
+  localStorage.removeItem('soldout_token');
+  renderAuthUI();
+  switchView('events');
+  showToast('Logged out.');
+}
+
+async function switchView(viewName) {
+  if (viewName !== 'door') stopDoorScanner();
+  state.currentView = viewName;
+  document.querySelectorAll('.view').forEach((v) => v.classList.remove('active'));
+  document.getElementById(`view-${viewName}`)?.classList.add('active');
+  document.querySelectorAll('.nav-btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.view === viewName);
+  });
+
+  if (viewName === 'events') await loadEvents();
+  if (viewName === 'passes') await loadMyPasses();
+  if (viewName === 'admin') await loadAdminPanel();
+  if (viewName === 'door') await loadDoorRecent();
+}
+
+// --- Events Discovery ---
+async function loadEvents() {
+  const { events } = await api('/api/events');
+  state.events = events;
+  const countEl = document.getElementById('hero-venue-count');
+  if (countEl) countEl.textContent = String(events.length);
+  renderVenuePills();
+  renderEventsGrid();
+}
+
+function renderVenuePills() {
+  const venues = ['All', ...new Set(state.events.map((e) => e.club_name))];
+  const container = document.getElementById('venue-pills');
+  container.innerHTML = venues
+    .map(
+      (v) =>
+        `<button class="venue-pill ${state.selectedVenue === v ? 'active' : ''}" data-venue="${esc(v)}">${
+          v === 'All' ? 'All Venues' : esc(v)
+        }</button>`
+    )
+    .join('');
+  container.querySelectorAll('.venue-pill').forEach((btn) => {
+    btn.onclick = () => {
+      state.selectedVenue = btn.dataset.venue;
+      renderVenuePills();
+      renderEventsGrid();
+    };
+  });
+}
+
+function renderEventsGrid() {
+  const q = state.searchQuery.trim().toLowerCase();
+  const filtered = state.events.filter((ev) => {
+    const venueOk = state.selectedVenue === 'All' || ev.club_name === state.selectedVenue;
+    const textOk =
+      !q ||
+      ev.club_name.toLowerCase().includes(q) ||
+      ev.title.toLowerCase().includes(q) ||
+      ev.genre.toLowerCase().includes(q) ||
+      ev.venue_address.toLowerCase().includes(q) ||
+      ev.city.toLowerCase().includes(q);
+    return venueOk && textOk;
+  });
+
+  const grid = document.getElementById('events-grid');
+  if (!filtered.length) {
+    grid.innerHTML = `<div class="empty-state">No club nights match your filter.</div>`;
+    return;
+  }
+
+  grid.innerHTML = filtered
+    .map((ev) => {
+      const tiersHtml = (ev.tiers || [])
+        .map(
+          (t) => `
+          <div class="tier-chip">
+            <div>
+              <strong>${esc(t.name)}</strong>
+              <span class="muted"> · ${t.cutoff_time ? `Cutoff ${esc(t.cutoff_time)}` : 'All Night'} · ${t.remaining} left</span>
+            </div>
+            <span class="tier-price ${t.price === 0 ? 'free' : ''}">${formatINR(t.price)}</span>
+          </div>`
+        )
+        .join('');
+
+      return `
+        <article class="event-card">
+          <div class="event-banner" style="background: ${esc(ev.cover_gradient)}">
+            <div class="event-banner-top">
+              <span class="club-badge">${esc(ev.club_name)}</span>
+              <span class="city-badge">${esc(ev.city)} · ${esc(ev.event_date)}</span>
+            </div>
+            <h3 class="event-title">${esc(ev.title)}</h3>
+          </div>
+          <div class="event-meta">
+            <div class="meta-row">
+              <span class="meta-chip">Doors ${esc(ev.start_time)}</span>
+              <span class="meta-chip">${esc(ev.genre)}</span>
+              <span class="meta-chip">${esc(ev.age_limit)}</span>
+            </div>
+            <div class="muted">${esc(ev.venue_address)}</div>
+            <div class="tier-chips">${tiersHtml}</div>
+          </div>
+          <div class="event-footer">
+            <button class="btn btn-primary full-w book-event-btn" data-event-id="${ev.id}">
+              Reserve Guestlist / Table
+            </button>
+          </div>
+        </article>`;
+    })
+    .join('');
+
+  grid.querySelectorAll('.book-event-btn').forEach((btn) => {
+    btn.onclick = () => openBookingModal(Number(btn.dataset.eventId));
+  });
+}
+
+// --- Booking Modal (with Stepper & Optional Free UPI QR) ---
+function openBookingModal(eventId) {
+  const ev = state.events.find((e) => e.id === eventId);
+  if (!ev) return;
+
+  if (!state.user) {
+    state.pendingBookEventId = eventId;
+    showToast('Sign in with Google or create a Guest pass to lock your reservation.', 'error');
+    openAuthModal('login');
+    return;
+  }
+
+  let selectedTier = ev.tiers.find((t) => t.remaining > 0) || ev.tiers[0];
+  let partySize = Math.min(2, selectedTier?.max_party_size || 1);
+  let draftNames = [state.user.name || ''];
+  let payMode = state.config.upiEnabled ? 'upi_utr' : 'pay_at_gate';
+
+  const modal = document.getElementById('booking-modal');
+  const body = document.getElementById('booking-modal-body');
+
+  const renderModalContent = async () => {
+    const maxParty = selectedTier ? selectedTier.max_party_size : 1;
+    partySize = Math.max(1, Math.min(maxParty, partySize));
+
+    const tiersList = ev.tiers
+      .map((t) => {
+        const soldOut = t.remaining <= 0;
+        const isSel = selectedTier && selectedTier.id === t.id;
+        return `
+          <div class="tier-option ${isSel ? 'selected' : ''}" data-tier-id="${t.id}" style="${soldOut ? 'opacity:0.42;pointer-events:none;' : ''}">
+            <div>
+              <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
+                <strong>${esc(t.name)}</strong>
+                <span class="role-badge role-${t.category === 'table' ? 'admin' : 'guest'}">${esc(t.category)}</span>
+              </div>
+              <div class="muted" style="margin-top:0.15rem;">${esc(t.description)} ${t.cutoff_time ? `· Cutoff ${esc(t.cutoff_time)}` : ''}</div>
+              <div class="muted">${t.remaining} ${t.category === 'table' ? 'table(s)' : 'spot(s)'} left · Max ${t.max_party_size}</div>
+            </div>
+            <div class="tier-price ${t.price === 0 ? 'free' : ''}">${soldOut ? 'FULL' : formatINR(t.price)}</div>
+          </div>`;
+      })
+      .join('');
+
+    const totalEstimate = selectedTier
+      ? selectedTier.category === 'table'
+        ? selectedTier.price
+        : selectedTier.price * (selectedTier.name.toLowerCase().includes('couple') ? 1 : partySize)
+      : 0;
+
+    const isPaid = totalEstimate > 0;
+    const showUpiSection = isPaid && state.config.upiEnabled;
+
+    body.innerHTML = `
+      <div class="modal-banner" style="background:${esc(ev.cover_gradient)}">
+        <span class="club-badge">${esc(ev.club_name)} · ${esc(ev.city)}</span>
+        <h2 style="margin-top:0.55rem;">${esc(ev.title)}</h2>
+        <div class="meta-row" style="margin-top:0.45rem;">
+          <span class="meta-chip">${esc(ev.event_date)} · ${esc(ev.start_time)}</span>
+          <span class="meta-chip">${esc(ev.dress_code)}</span>
+        </div>
+      </div>
+
+      <div class="modal-body-pad">
+        <div>
+          <span class="field-label" style="margin-bottom:0.55rem;">01 · Select Entry Tier</span>
+          <div style="display:flex;flex-direction:column;gap:0.55rem;">
+            ${tiersList}
+          </div>
+        </div>
+
+        <form id="confirm-booking-form" style="display:flex;flex-direction:column;gap:1rem;">
+          <span class="field-label">02 · Guest &amp; Entry Details</span>
+
+          <div class="form-grid">
+            <div class="field">
+              <span class="field-label">Party Size (Max ${maxParty})</span>
+              <div class="stepper">
+                <button type="button" class="stepper-btn" id="party-dec" ${partySize <= 1 ? 'disabled' : ''}>−</button>
+                <span class="stepper-val">${partySize} ${partySize === 1 ? 'Guest' : 'Guests'}</span>
+                <button type="button" class="stepper-btn" id="party-inc" ${partySize >= maxParty ? 'disabled' : ''}>+</button>
+              </div>
+            </div>
+
+            <label class="field">
+              <span class="field-label">WhatsApp Phone <span class="req">*</span></span>
+              <div class="input-group">
+                <span class="input-prefix">+91</span>
+                <input type="tel" id="book-phone" value="${esc((state.user.phone || '').replace(/^\+91\s*/, ''))}" placeholder="98765 43210" required />
+              </div>
+            </label>
+          </div>
+
+          <div id="guest-names-inputs" style="display:flex;flex-direction:column;gap:0.55rem;"></div>
+
+          <label class="field">
+            <span class="field-label">Promoter / Referral Code</span>
+            <div class="input-group">
+              <span class="input-prefix">CODE</span>
+              <input type="text" id="book-promo" placeholder="Optional (e.g. SOLDOUT)" />
+            </div>
+          </label>
+
+          ${
+            showUpiSection
+              ? `
+              <div style="display:flex;flex-direction:column;gap:0.7rem;">
+                <span class="field-label">03 · Payment Method (0% Gateway Fee)</span>
+                <div class="segmented">
+                  <button type="button" class="seg-btn ${payMode === 'upi_utr' ? 'active' : ''}" data-pay="upi_utr">Pay via UPI Now</button>
+                  <button type="button" class="seg-btn ${payMode === 'pay_at_gate' ? 'active' : ''}" data-pay="pay_at_gate">Pay at Gate / Request</button>
+                </div>
+                <div id="upi-payment-panel" class="${payMode === 'upi_utr' ? '' : 'hidden'}">
+                  <div class="upi-box" id="upi-qr-box"><span class="muted">Generating UPI QR...</span></div>
+                  <label class="field" style="margin-top:0.75rem;">
+                    <span class="field-label">12-Digit UPI Ref / UTR Number <span class="req">*</span></span>
+                    <input type="text" id="book-utr" placeholder="e.g. 432198765432" ${payMode === 'upi_utr' ? 'required' : ''} />
+                  </label>
+                </div>
+              </div>`
+              : ''
+          }
+
+          <div class="booking-summary-bar">
+            <div>
+              <div class="muted" style="font-size:0.75rem;">${esc(selectedTier?.name || '')} · ${partySize} ${partySize === 1 ? 'Guest' : 'Guests'}</div>
+              <div style="font-weight:800;font-size:1.05rem;">
+                ${selectedTier?.requires_approval || (isPaid && payMode === 'upi_utr') ? 'Host Verification' : 'Instant QR Pass'} ·
+                <span style="color:${totalEstimate === 0 ? '#34d399' : '#fda4af'}">${formatINR(totalEstimate)}</span>
+              </div>
+            </div>
+            <button type="submit" class="btn btn-primary btn-lg" ${!selectedTier || selectedTier.remaining <= 0 ? 'disabled' : ''}>
+              ${selectedTier?.requires_approval ? 'Submit Request' : isPaid && payMode === 'upi_utr' ? 'Submit Payment' : 'Confirm & Get QR'}
+            </button>
+          </div>
+        </form>
+      </div>
+    `;
+
+    const renderGuestInputs = () => {
+      const wrap = document.getElementById('guest-names-inputs');
+      wrap.innerHTML = Array.from({ length: partySize }, (_, idx) => `
+        <div class="guest-name-row">
+          <span class="guest-index-pill">${String(idx + 1).padStart(2, '0')} ${idx === 0 ? 'PRIMARY' : 'GUEST'}</span>
+          <div class="field" style="flex:1;">
+            <input type="text" class="guest-name-field" data-idx="${idx}" required value="${esc(draftNames[idx] ?? (idx === 0 ? state.user.name : ''))}" placeholder="Full name as per Gov ID" />
+          </div>
+        </div>
+      `).join('');
+      wrap.querySelectorAll('.guest-name-field').forEach((inp) => {
+        inp.oninput = () => { draftNames[Number(inp.dataset.idx)] = inp.value; };
+      });
+    };
+    renderGuestInputs();
+
+    if (showUpiSection && payMode === 'upi_utr') {
+      try {
+        const upi = await api(`/api/payments/upi-qr?amount=${encodeURIComponent(totalEstimate)}&note=${encodeURIComponent(ev.club_name)}`);
+        const box = document.getElementById('upi-qr-box');
+        if (box) {
+          box.innerHTML = `
+            <img src="${upi.qr_data_url}" alt="UPI QR" />
+            <div style="display:flex;flex-direction:column;gap:0.4rem;flex:1;">
+              <div><strong>Pay ${formatINR(totalEstimate)} to ${esc(upi.upi_name)}</strong></div>
+              <div class="muted">UPI ID: <code>${esc(upi.upi_id)}</code></div>
+              <a href="${esc(upi.upi_uri)}" class="btn btn-secondary btn-sm" style="width:fit-content;">Open GPay / PhonePe / Paytm ↗</a>
+            </div>
+          `;
+        }
+      } catch {
+        // Ignore if UPI disabled
+      }
+    }
+
+    body.querySelectorAll('[data-pay]').forEach((btn) => {
+      btn.onclick = () => {
+        payMode = btn.dataset.pay;
+        renderModalContent();
+      };
+    });
+
+    document.getElementById('party-dec').onclick = () => {
+      if (partySize > 1) {
+        partySize--;
+        renderModalContent();
+      }
+    };
+    document.getElementById('party-inc').onclick = () => {
+      if (partySize < maxParty) {
+        partySize++;
+        renderModalContent();
+      }
+    };
+
+    body.querySelectorAll('.tier-option').forEach((opt) => {
+      opt.onclick = () => {
+        const t = ev.tiers.find((x) => x.id === Number(opt.dataset.tierId));
+        if (t && t.remaining > 0) {
+          selectedTier = t;
+          partySize = Math.min(partySize, t.max_party_size);
+          renderModalContent();
+        }
+      };
+    });
+
+    document.getElementById('confirm-booking-form').onsubmit = async (e) => {
+      e.preventDefault();
+      const guestNames = [...body.querySelectorAll('.guest-name-field')].map((i) => i.value.trim()).filter(Boolean);
+      const rawPhone = document.getElementById('book-phone').value.trim();
+      const phone = rawPhone.startsWith('+') ? rawPhone : `+91 ${rawPhone}`;
+      const utrInput = document.getElementById('book-utr');
+
+      try {
+        const { booking } = await api('/api/bookings', {
+          method: 'POST',
+          body: JSON.stringify({
+            event_id: ev.id,
+            tier_id: selectedTier.id,
+            primary_guest_name: guestNames[0],
+            guest_names: guestNames,
+            phone,
+            promo_code: document.getElementById('book-promo').value,
+            payment_method: isPaid && state.config.upiEnabled ? payMode : isPaid ? 'pay_at_gate' : 'free',
+            utr_number: utrInput ? utrInput.value : ''
+          })
+        });
+        closeModal('booking-modal');
+        showToast(
+          booking.status === 'pending'
+            ? `Submitted (${booking.booking_code})! Host will confirm shortly.`
+            : `Confirmed! Pass ${booking.booking_code} generated.`,
+          'success'
+        );
+        await loadEvents();
+        await switchView('passes');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    };
+  };
+
+  renderModalContent();
+  modal.classList.remove('hidden');
+}
+
+// --- My Passes ---
+async function loadMyPasses() {
+  if (!state.user) return;
+  const { bookings } = await api('/api/bookings/mine');
+  const grid = document.getElementById('passes-grid');
+  if (!bookings.length) {
+    grid.innerHTML = `<div class="empty-state">You haven't joined any guestlists yet. Pick a night from Drops & Clubs!</div>`;
+    return;
+  }
+
+  grid.innerHTML = bookings
+    .map(
+      (b) => `
+      <div class="pass-card">
+        <div class="pass-top">
+          <div>
+            <span class="club-badge">${esc(b.club_name)}</span>
+            <h3 style="margin-top:0.5rem;">${esc(b.event_title)}</h3>
+            <div class="muted">${esc(b.event_date)} · ${esc(b.start_time)} · ${esc(b.city)}</div>
+          </div>
+          <span class="status-badge status-${esc(b.status)}">${esc(b.status.replace('_', ' '))}</span>
+        </div>
+
+        <div class="pass-qr-wrap">
+          <img src="${b.qr_data_url}" alt="QR Code for ${esc(b.booking_code)}" />
+          <div style="font-size:0.84rem;display:flex;flex-direction:column;gap:0.22rem;">
+            <div><strong>Code:</strong> <code>${esc(b.booking_code)}</code></div>
+            <div><strong>Tier:</strong> ${esc(b.tier_name)} (${formatINR(b.price)})</div>
+            <div><strong>Cutoff:</strong> ${esc(b.cutoff_time || 'Standard')}</div>
+            <div><strong>Party (${b.party_size}):</strong> ${esc((b.guest_names || []).join(', '))}</div>
+            ${b.utr_number ? `<div><strong>UTR:</strong> <code>${esc(b.utr_number)}</code></div>` : ''}
+          </div>
+        </div>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;">
+          <span class="muted">${b.checked_in_at ? `Entered at ${esc(b.checked_in_at)}` : esc(b.venue_address)}</span>
+          ${
+            ['confirmed', 'pending'].includes(b.status)
+              ? `<button class="btn btn-danger btn-sm cancel-pass-btn" data-id="${b.id}">Cancel</button>`
+              : ''
+          }
+        </div>
+      </div>`
+    )
+    .join('');
+
+  grid.querySelectorAll('.cancel-pass-btn').forEach((btn) => {
+    btn.onclick = async () => {
+      try {
+        await api(`/api/bookings/${btn.dataset.id}/cancel`, { method: 'POST' });
+        showToast('Booking cancelled.');
+        loadMyPasses();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    };
+  });
+}
+
+// --- Admin Studio ---
+async function loadAdminPanel() {
+  if (state.user?.role !== 'admin') return;
+  const [{ events }, { bookings, stats }, { users }, { buyers }, { settings }] = await Promise.all([
+    api('/api/events?all=1'),
+    api('/api/admin/bookings'),
+    api('/api/admin/users'),
+    api('/api/admin/buyers'),
+    api('/api/admin/settings')
+  ]);
+
+  document.getElementById('admin-kpis').innerHTML = `
+    <div class="kpi-card"><div class="muted">Live Drops</div><div class="kpi-val">${events.length}</div></div>
+    <div class="kpi-card"><div class="muted">Total Bookings</div><div class="kpi-val">${stats.total_bookings}</div></div>
+    <div class="kpi-card"><div class="muted">Expected Guests</div><div class="kpi-val">${stats.total_guests}</div></div>
+    <div class="kpi-card"><div class="muted">Pending Approval / UTR</div><div class="kpi-val" style="color:var(--amber)">${stats.pending_approvals}</div></div>
+    <div class="kpi-card"><div class="muted">Checked In</div><div class="kpi-val" style="color:var(--crimson-bright)">${stats.checked_in_guests}</div></div>
+  `;
+
+  const eventSelect = document.getElementById('admin-filter-event');
+  const prevVal = eventSelect.value;
+  eventSelect.innerHTML =
+    `<option value="">All Venues / Drops</option>` +
+    events.map((e) => `<option value="${e.id}">${esc(e.club_name)} — ${esc(e.title)}</option>`).join('');
+  eventSelect.value = prevVal;
+
+  state.adminBookings = bookings;
+  state.adminBuyers = buyers;
+  renderAdminBookingsTable(bookings);
+  renderAdminEventsList(events);
+  renderAdminBuyersTable(buyers);
+  renderAdminUsersTable(users);
+
+  // Hydrate Settings form
+  const sForm = document.getElementById('settings-form');
+  if (sForm && settings) {
+    sForm.querySelector('[name="upi_id"]').value = settings.upi_id || '';
+    sForm.querySelector('[name="upi_name"]').value = settings.upi_name || 'SOLDOUT.ERA';
+    sForm.querySelector('[name="whatsapp_url"]').value = settings.whatsapp_url || '';
+    sForm.querySelector('[name="brand_city"]').value = settings.brand_city || 'Indore';
+  }
+}
+
+function renderAdminBookingsTable(bookings) {
+  const eventFilter = document.getElementById('admin-filter-event').value;
+  const statusFilter = document.getElementById('admin-filter-status').value;
+  const q = document.getElementById('admin-filter-search').value.trim().toLowerCase();
+
+  const filtered = bookings.filter((b) => {
+    if (eventFilter && String(b.event_id) !== eventFilter) return false;
+    if (statusFilter && b.status !== statusFilter) return false;
+    if (q) {
+      const hay = `${b.booking_code} ${b.primary_guest_name} ${b.phone} ${b.promo_code} ${b.utr_number || ''} ${(b.guest_names || []).join(' ')}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  const tbody = document.getElementById('admin-bookings-body');
+  if (!filtered.length) {
+    tbody.innerHTML = `<tr><td colspan="7" class="muted" style="text-align:center;padding:1.75rem;">No bookings match your filters.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = filtered
+    .map(
+      (b) => `
+      <tr>
+        <td><code>${esc(b.booking_code)}</code></td>
+        <td>
+          <div class="avatar-cell">
+            <span class="avatar-dot">${esc(initials(b.primary_guest_name))}</span>
+            <div>
+              <strong>${esc(b.primary_guest_name)}</strong>
+              <div class="muted">${esc(b.phone)} ${b.promo_code ? `· Code: ${esc(b.promo_code)}` : ''}</div>
+            </div>
+          </div>
+        </td>
+        <td><strong>${esc(b.club_name)}</strong><div class="muted">${esc(b.event_title)}</div></td>
+        <td>
+          <div>${esc(b.tier_name)}</div>
+          ${b.utr_number ? `<div class="muted">UTR: <code>${esc(b.utr_number)}</code></div>` : `<div class="muted">${formatINR(b.price)} · ${esc(b.payment_method)}</div>`}
+        </td>
+        <td>${b.party_size}</td>
+        <td><span class="status-badge status-${esc(b.status)}">${esc(b.status.replace('_', ' '))}</span></td>
+        <td style="display:flex;gap:0.35rem;flex-wrap:wrap;">
+          ${b.status === 'pending' ? `<button class="btn btn-success btn-sm adm-status-btn" data-id="${b.id}" data-status="confirmed">Approve</button>` : ''}
+          ${b.status === 'confirmed' ? `<button class="btn btn-primary btn-sm adm-status-btn" data-id="${b.id}" data-status="checked_in">Check In</button>` : ''}
+          ${b.status !== 'cancelled' && b.status !== 'checked_in' ? `<button class="btn btn-danger btn-sm adm-status-btn" data-id="${b.id}" data-status="cancelled">Cancel</button>` : ''}
+        </td>
+      </tr>`
+    )
+    .join('');
+
+  tbody.querySelectorAll('.adm-status-btn').forEach((btn) => {
+    btn.onclick = async () => {
+      try {
+        await api(`/api/admin/bookings/${btn.dataset.id}/status`, {
+          method: 'PATCH',
+          body: JSON.stringify({ status: btn.dataset.status })
+        });
+        showToast(`Booking updated to ${btn.dataset.status}.`);
+        loadAdminPanel();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    };
+  });
+
+  window.__lastAdminBookings = filtered;
+}
+
+function renderAdminEventsList(events) {
+  const wrap = document.getElementById('admin-events-list');
+  wrap.innerHTML = events
+    .map(
+      (ev) => `
+      <div class="admin-event-row">
+        <div>
+          <strong>${esc(ev.club_name)} — ${esc(ev.title)}</strong>
+          <div class="muted">${esc(ev.event_date)} · ${esc(ev.city)} · ${ev.tiers.length} tier(s)</div>
+        </div>
+        <div style="display:flex;gap:0.5rem;align-items:center;">
+          <span class="status-badge ${ev.is_published ? 'status-confirmed' : 'status-cancelled'}">
+            ${ev.is_published ? 'Published' : 'Hidden'}
+          </span>
+          <button class="btn btn-secondary btn-sm toggle-pub-btn" data-id="${ev.id}" data-pub="${ev.is_published ? 0 : 1}">
+            ${ev.is_published ? 'Hide' : 'Publish'}
+          </button>
+          <button class="btn btn-danger btn-sm del-ev-btn" data-id="${ev.id}">Delete</button>
+        </div>
+      </div>`
+    )
+    .join('');
+
+  wrap.querySelectorAll('.toggle-pub-btn').forEach((btn) => {
+    btn.onclick = async () => {
+      await api(`/api/admin/events/${btn.dataset.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ is_published: Number(btn.dataset.pub) === 1 })
+      });
+      showToast('Event visibility updated.');
+      loadAdminPanel();
+    };
+  });
+
+  wrap.querySelectorAll('.del-ev-btn').forEach((btn) => {
+    btn.onclick = async () => {
+      await api(`/api/admin/events/${btn.dataset.id}`, { method: 'DELETE' });
+      showToast('Event deleted.');
+      loadAdminPanel();
+    };
+  });
+}
+
+function renderAdminBuyersTable(buyers) {
+  const tbody = document.getElementById('admin-buyers-body');
+  if (!buyers.length) {
+    tbody.innerHTML = `<tr><td colspan="6" class="muted" style="text-align:center;padding:1.5rem;">No buyer records yet.</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = buyers
+    .map(
+      (b) => `
+      <tr>
+        <td>
+          <div class="avatar-cell">
+            <span class="avatar-dot">${esc(initials(b.name))}</span>
+            <strong>${esc(b.name)}</strong>
+          </div>
+        </td>
+        <td>${esc(b.phone || '—')}</td>
+        <td>${esc(b.email)}</td>
+        <td>${b.total_bookings}</td>
+        <td>${b.total_checked_in}</td>
+        <td class="muted">${esc(b.last_event || '—')}</td>
+      </tr>`
+    )
+    .join('');
+}
+
+function renderAdminUsersTable(users) {
+  const tbody = document.getElementById('admin-users-body');
+  tbody.innerHTML = users
+    .map(
+      (u) => `
+      <tr>
+        <td>
+          <div class="avatar-cell">
+            <span class="avatar-dot">${esc(initials(u.name))}</span>
+            <strong>${esc(u.name)}</strong>
+          </div>
+        </td>
+        <td>${esc(u.email)}</td>
+        <td><span class="muted">${esc(u.auth_provider || 'local')}</span></td>
+        <td><span class="role-badge role-${esc(u.role)}">${esc(u.role)}</span></td>
+        <td>
+          <select class="input user-role-select" data-user-id="${u.id}" style="max-width:140px;">
+            <option value="guest" ${u.role === 'guest' ? 'selected' : ''}>guest</option>
+            <option value="door" ${u.role === 'door' ? 'selected' : ''}>door</option>
+            <option value="admin" ${u.role === 'admin' ? 'selected' : ''}>admin</option>
+          </select>
+        </td>
+      </tr>`
+    )
+    .join('');
+
+  tbody.querySelectorAll('.user-role-select').forEach((sel) => {
+    sel.onchange = async () => {
+      try {
+        await api(`/api/admin/users/${sel.dataset.userId}/role`, {
+          method: 'PATCH',
+          body: JSON.stringify({ role: sel.value })
+        });
+        showToast(`User role updated to ${sel.value}.`);
+        loadAdminPanel();
+      } catch (err) {
+        showToast(err.message, 'error');
+        loadAdminPanel();
+      }
+    };
+  });
+}
+
+function initGradientSwatches() {
+  const wrap = document.getElementById('gradient-swatches');
+  const hidden = document.getElementById('cover-gradient-input');
+  if (!wrap || !hidden) return;
+  wrap.innerHTML = BANNER_THEMES.map(
+    (t, idx) => `
+      <button type="button" class="swatch-btn ${idx === 0 ? 'active' : ''}" data-grad="${esc(t.gradient)}" title="${esc(t.name)}" style="background:${esc(t.gradient)}"></button>
+    `
+  ).join('');
+  wrap.querySelectorAll('.swatch-btn').forEach((btn) => {
+    btn.onclick = () => {
+      wrap.querySelectorAll('.swatch-btn').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      hidden.value = btn.dataset.grad;
+    };
+  });
+}
+
+function addTierRow(defaults = {}) {
+  const wrap = document.getElementById('tier-rows');
+  const cat = defaults.category || 'guestlist';
+  const row = document.createElement('div');
+  row.className = 'tier-builder-card';
+  row.dataset.category = cat;
+  row.innerHTML = `
+    <div class="tier-builder-top">
+      <div class="segmented" style="max-width:340px;width:100%;">
+        <button type="button" class="seg-btn ${cat === 'guestlist' ? 'active' : ''}" data-cat="guestlist">Guestlist</button>
+        <button type="button" class="seg-btn ${cat === 'pass' ? 'active' : ''}" data-cat="pass">Cover Pass</button>
+        <button type="button" class="seg-btn ${cat === 'table' ? 'active' : ''}" data-cat="table">VIP Table</button>
+      </div>
+      <button type="button" class="btn btn-danger btn-sm remove-tier-btn">Remove Tier</button>
+    </div>
+
+    <div class="tier-builder-grid">
+      <label class="field">
+        <span class="field-label">Tier Name <span class="req">*</span></span>
+        <input type="text" class="t-name" required value="${esc(defaults.name || 'Ladies Guestlist')}" placeholder="e.g. Couple Guestlist" />
+      </label>
+      <label class="field">
+        <span class="field-label">Price (₹)</span>
+        <div class="input-group">
+          <span class="input-prefix">₹</span>
+          <input type="number" class="t-price" min="0" value="${defaults.price ?? 0}" />
+        </div>
+      </label>
+      <label class="field">
+        <span class="field-label">Cutoff Time</span>
+        <input type="time" class="t-cutoff" value="${esc(defaults.cutoff_time || '22:30')}" />
+      </label>
+      <label class="field">
+        <span class="field-label">Approval Mode</span>
+        <select class="t-approval">
+          <option value="0">Instant QR</option>
+          <option value="1" ${defaults.requires_approval ? 'selected' : ''}>Host Approval</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="tier-builder-grid-2">
+      <label class="field">
+        <span class="field-label">Capacity (Spots / Tables)</span>
+        <input type="number" class="t-cap" min="1" value="${defaults.capacity ?? 60}" />
+      </label>
+      <label class="field">
+        <span class="field-label">Max Guests Per Booking</span>
+        <input type="number" class="t-max" min="1" value="${defaults.max_party_size ?? 2}" />
+      </label>
+      <label class="field">
+        <span class="field-label">Short Rule / Note</span>
+        <input type="text" class="t-desc" value="${esc(defaults.description || '')}" placeholder="e.g. Free before 10:30 PM" />
+      </label>
+    </div>
+  `;
+
+  row.querySelectorAll('.seg-btn').forEach((btn) => {
+    btn.onclick = () => {
+      row.querySelectorAll('.seg-btn').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      row.dataset.category = btn.dataset.cat;
+    };
+  });
+  row.querySelector('.remove-tier-btn').onclick = () => row.remove();
+  wrap.appendChild(row);
+}
+
+// --- Door Check-In & Live Camera Scanner ---
+async function startDoorScanner() {
+  if (!navigator.mediaDevices?.getUserMedia) {
+    showToast('Camera access requires HTTPS or localhost.', 'error');
+    return;
+  }
+  const box = document.getElementById('door-scanner-box');
+  const video = document.getElementById('door-video');
+  const canvas = document.getElementById('door-canvas');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+
+  try {
+    state.camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+    video.srcObject = state.camStream;
+    await video.play();
+    box.classList.remove('hidden');
+
+    const scanFrame = () => {
+      if (!state.camStream) return;
+      if (video.readyState === video.HAVE_ENOUGH_DATA && typeof window.jsQR === 'function') {
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const decoded = window.jsQR(img.data, img.width, img.height, { inversionAttempts: 'dontInvert' });
+        if (decoded?.data) {
+          stopDoorScanner();
+          document.getElementById('door-query').value = decoded.data;
+          showToast('QR Code scanned!', 'success');
+          document.getElementById('door-lookup-form').dispatchEvent(new Event('submit'));
+          return;
+        }
+      }
+      state.camRaf = requestAnimationFrame(scanFrame);
+    };
+    state.camRaf = requestAnimationFrame(scanFrame);
+  } catch (err) {
+    showToast('Could not access camera: ' + err.message, 'error');
+  }
+}
+
+function stopDoorScanner() {
+  if (state.camRaf) {
+    cancelAnimationFrame(state.camRaf);
+    state.camRaf = null;
+  }
+  if (state.camStream) {
+    state.camStream.getTracks().forEach((t) => t.stop());
+    state.camStream = null;
+  }
+  document.getElementById('door-scanner-box')?.classList.add('hidden');
+}
+
+async function loadDoorRecent() {
+  if (!['admin', 'door'].includes(state.user?.role)) return;
+  const { bookings } = await api('/api/door/recent');
+  const wrap = document.getElementById('door-recent-list');
+  if (!bookings.length) {
+    wrap.innerHTML = `<div class="muted">No active passes yet.</div>`;
+    return;
+  }
+  wrap.innerHTML = bookings
+    .map(
+      (b) => `
+      <div class="door-recent-row">
+        <div>
+          <code>${esc(b.booking_code)}</code> · <strong>${esc(b.primary_guest_name)}</strong> (${b.party_size})
+          <span class="muted">· ${esc(b.club_name)} — ${esc(b.tier_name)}</span>
+        </div>
+        <div style="display:flex;gap:0.5rem;align-items:center;">
+          <span class="status-badge status-${esc(b.status)}">${esc(b.status.replace('_', ' '))}</span>
+          ${
+            b.status === 'confirmed'
+              ? `<button class="btn btn-primary btn-sm door-quick-in" data-code="${esc(b.booking_code)}">Check In</button>`
+              : ''
+          }
+        </div>
+      </div>`
+    )
+    .join('');
+
+  wrap.querySelectorAll('.door-quick-in').forEach((btn) => {
+    btn.onclick = () => performDoorCheckin(btn.dataset.code);
+  });
+}
+
+async function performDoorCheckin(code) {
+  try {
+    const { booking } = await api('/api/door/checkin', {
+      method: 'POST',
+      body: JSON.stringify({ booking_code: code })
+    });
+    showToast(`Checked in ${booking.primary_guest_name} (${booking.party_size})!`, 'success');
+    loadDoorRecent();
+    const queryEl = document.getElementById('door-query');
+    if (queryEl.value.trim()) {
+      document.getElementById('door-lookup-form').dispatchEvent(new Event('submit'));
+    }
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
+// --- Modals ---
+function openAuthModal(tab = 'login') {
+  const modal = document.getElementById('auth-modal');
+  modal.querySelectorAll('.auth-tab').forEach((t) => t.classList.toggle('active', t.dataset.authtab === tab));
+  document.getElementById('login-form').classList.toggle('active', tab === 'login');
+  document.getElementById('register-form').classList.toggle('active', tab === 'register');
+  modal.classList.remove('hidden');
+}
+
+function closeModal(id) {
+  document.getElementById(id).classList.add('hidden');
+}
+
+// --- Event Listeners ---
+document.addEventListener('DOMContentLoaded', async () => {
+  consumeAuthHash();
+  await loadConfig();
+
+  document.querySelectorAll('.nav-btn').forEach((btn) => {
+    btn.onclick = () => switchView(btn.dataset.view);
+  });
+  document.getElementById('brand-home').onclick = () => switchView('events');
+
+  // Google Login button
+  document.getElementById('google-login-btn').onclick = () => {
+    if (!state.config.googleEnabled) {
+      showToast('Add GOOGLE_CLIENT_ID & GOOGLE_CLIENT_SECRET to .env to enable 1-click Google Sign-In.', 'error');
+      return;
+    }
+    window.location.href = '/api/auth/google';
+  };
+
+  // Demo role switcher (visible only when demoMode=true)
+  const demoSelect = document.getElementById('demo-role-select');
+  demoSelect.onchange = async () => {
+    const chosen = demoSelect.value;
+    if (!chosen) return;
+    const creds = DEMO_ACCOUNTS[chosen];
+    try {
+      const { token, user } = await api('/api/auth/login', {
+        method: 'POST',
+        body: JSON.stringify(creds)
+      });
+      setSession(token, user);
+      showToast(`Switched to ${user.role.toUpperCase()}: ${user.name}`);
+      if (user.role === 'admin') await switchView('admin');
+      else if (user.role === 'door') await switchView('door');
+      else await switchView('events');
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  };
+
+  document.querySelectorAll('.quick-fill-btn').forEach((btn) => {
+    btn.onclick = () => {
+      const creds = DEMO_ACCOUNTS[btn.dataset.fill];
+      const form = document.getElementById('login-form');
+      form.querySelector('input[name="email"]').value = creds.email;
+      form.querySelector('input[name="password"]').value = creds.password;
+    };
+  });
+
+  document.getElementById('search-events').oninput = (e) => {
+    state.searchQuery = e.target.value;
+    renderEventsGrid();
+  };
+
+  document.querySelectorAll('[data-close]').forEach((el) => {
+    el.onclick = () => closeModal(el.dataset.close);
+  });
+  document.querySelectorAll('.auth-tab').forEach((tab) => {
+    tab.onclick = () => openAuthModal(tab.dataset.authtab);
+  });
+
+  document.getElementById('login-form').onsubmit = async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    try {
+      const { token, user } = await api('/api/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ email: fd.get('email'), password: fd.get('password') })
+      });
+      setSession(token, user);
+      closeModal('auth-modal');
+      showToast(`Welcome back, ${user.name}!`);
+      if (state.pendingBookEventId) {
+        const id = state.pendingBookEventId;
+        state.pendingBookEventId = null;
+        openBookingModal(id);
+      } else if (user.role === 'admin') {
+        switchView('admin');
+      } else if (user.role === 'door') {
+        switchView('door');
+      }
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  };
+
+  document.getElementById('register-form').onsubmit = async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const rawPhone = String(fd.get('phone') || '').trim();
+    const phone = rawPhone ? (rawPhone.startsWith('+') ? rawPhone : `+91 ${rawPhone}`) : '';
+    try {
+      const { token, user } = await api('/api/auth/register', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: fd.get('name'),
+          email: fd.get('email'),
+          phone,
+          password: fd.get('password')
+        })
+      });
+      setSession(token, user);
+      closeModal('auth-modal');
+      showToast(`Registered as Guest (${user.name})!`);
+      if (state.pendingBookEventId) {
+        const id = state.pendingBookEventId;
+        state.pendingBookEventId = null;
+        openBookingModal(id);
+      }
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  };
+
+  document.querySelectorAll('.subtab-btn').forEach((btn) => {
+    btn.onclick = () => {
+      document.querySelectorAll('.subtab-btn').forEach((b) => b.classList.remove('active'));
+      document.querySelectorAll('.admintab').forEach((t) => t.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById(`admintab-${btn.dataset.admintab}`).classList.add('active');
+    };
+  });
+
+  ['admin-filter-event', 'admin-filter-status', 'admin-filter-search'].forEach((id) => {
+    document.getElementById(id).oninput = () => {
+      if (state.adminBookings) renderAdminBookingsTable(state.adminBookings);
+    };
+  });
+
+  document.getElementById('export-csv-btn').onclick = () => {
+    const rows = window.__lastAdminBookings || [];
+    const header = ['Code', 'Primary Guest', 'All Guests', 'Phone', 'Club', 'Event', 'Tier', 'UTR', 'Party Size', 'Status'];
+    const lines = [
+      header.join(','),
+      ...rows.map((r) =>
+        [
+          r.booking_code,
+          r.primary_guest_name,
+          (r.guest_names || []).join(' | '),
+          r.phone,
+          r.club_name,
+          r.event_title,
+          r.tier_name,
+          r.utr_number || '',
+          r.party_size,
+          r.status
+        ]
+          .map((v) => `"${String(v ?? '').replaceAll('"', '""')}"`)
+          .join(',')
+      )
+    ];
+    const blob = new Blob([lines.join('\n')], { type: 'text/csv' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'soldout-era-guestlist.csv';
+    a.click();
+  };
+
+  document.getElementById('export-buyers-btn').onclick = () => {
+    const rows = state.adminBuyers || [];
+    const header = ['Name', 'Phone', 'Email', 'Total Bookings', 'Checked In', 'Last Event', 'Promo'];
+    const lines = [
+      header.join(','),
+      ...rows.map((b) =>
+        [b.name, b.phone, b.email, b.total_bookings, b.total_checked_in, b.last_event, b.last_promo_code]
+          .map((v) => `"${String(v ?? '').replaceAll('"', '""')}"`)
+          .join(',')
+      )
+    ];
+    const blob = new Blob([lines.join('\n')], { type: 'text/csv' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'soldout-era-buyers-crm.csv';
+    a.click();
+  };
+
+  document.getElementById('archive-past-btn').onclick = async () => {
+    try {
+      const res = await api('/api/admin/archive-past', { method: 'POST' });
+      showToast(`Archived ${res.archived_events} past event(s) & purged ${res.purged_bookings} old ticket(s). Buyers kept in CRM!`, 'success');
+      loadAdminPanel();
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  };
+
+  document.getElementById('settings-form').onsubmit = async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    try {
+      await api('/api/admin/settings', {
+        method: 'PUT',
+        body: JSON.stringify({
+          upi_id: fd.get('upi_id'),
+          upi_name: fd.get('upi_name'),
+          whatsapp_url: fd.get('whatsapp_url'),
+          brand_city: fd.get('brand_city')
+        })
+      });
+      await loadConfig();
+      showToast('Settings saved!', 'success');
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  };
+
+  initGradientSwatches();
+  const dateInput = document.querySelector('#create-event-form input[name="event_date"]');
+  dateInput.value = new Date().toISOString().slice(0, 10);
+  addTierRow({ name: 'Couple Guestlist', category: 'guestlist', price: 0, cutoff_time: '22:30', capacity: 60, max_party_size: 2, description: 'Free couple entry before cutoff.' });
+  addTierRow({ name: 'VIP Table (Up to 6)', category: 'table', price: 15000, cutoff_time: '23:59', capacity: 5, max_party_size: 6, requires_approval: 1, description: 'Bottle service table with host approval.' });
+  document.getElementById('add-tier-btn').onclick = () => addTierRow();
+
+  document.getElementById('create-event-form').onsubmit = async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const tiers = [...document.querySelectorAll('#tier-rows .tier-builder-card')].map((row) => ({
+      name: row.querySelector('.t-name').value,
+      category: row.dataset.category || 'guestlist',
+      price: Number(row.querySelector('.t-price').value),
+      cutoff_time: row.querySelector('.t-cutoff').value,
+      capacity: Number(row.querySelector('.t-cap').value),
+      max_party_size: Number(row.querySelector('.t-max').value),
+      requires_approval: row.querySelector('.t-approval').value === '1',
+      description: row.querySelector('.t-desc').value
+    }));
+
+    try {
+      await api('/api/admin/events', {
+        method: 'POST',
+        body: JSON.stringify({
+          club_name: fd.get('club_name'),
+          title: fd.get('title'),
+          city: fd.get('city'),
+          venue_address: fd.get('venue_address'),
+          event_date: fd.get('event_date'),
+          start_time: fd.get('start_time'),
+          genre: fd.get('genre'),
+          dress_code: fd.get('dress_code'),
+          cover_gradient: fd.get('cover_gradient'),
+          description: fd.get('description'),
+          tiers
+        })
+      });
+      showToast('Club drop published to SOLDOUT.ERA!');
+      e.target.reset();
+      dateInput.value = new Date().toISOString().slice(0, 10);
+      await loadAdminPanel();
+      document.querySelector('.subtab-btn[data-admintab="manage"]').click();
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  };
+
+  document.getElementById('door-cam-btn').onclick = startDoorScanner;
+  document.getElementById('door-cam-stop').onclick = stopDoorScanner;
+
+  document.getElementById('door-lookup-form').onsubmit = async (e) => {
+    e.preventDefault();
+    const q = document.getElementById('door-query').value.trim();
+    if (!q) return;
+    try {
+      const { results } = await api(`/api/door/lookup?q=${encodeURIComponent(q)}`);
+      const wrap = document.getElementById('door-results');
+      if (!results.length) {
+        wrap.innerHTML = `<div class="muted">No passes matched "${esc(q)}".</div>`;
+        return;
+      }
+      wrap.innerHTML = results
+        .map((b) => {
+          const verdict =
+            b.status === 'confirmed'
+              ? { text: 'VALID FOR ENTRY', color: '#6ee7b7', border: '#10b981' }
+              : b.status === 'checked_in'
+              ? { text: `ALREADY USED · CHECKED IN AT ${b.checked_in_at || 'GATE'}`, color: '#fca5a5', border: '#ef4444' }
+              : b.status === 'pending'
+              ? { text: 'PENDING HOST APPROVAL', color: '#fcd34d', border: '#f59e0b' }
+              : { text: 'CANCELLED · DO NOT ADMIT', color: '#fca5a5', border: '#ef4444' };
+
+          return `
+          <div class="door-result-card" style="border-left-color:${verdict.border};">
+            <div>
+              <div style="font-size:0.75rem;font-weight:800;letter-spacing:0.06em;color:${verdict.color};margin-bottom:0.25rem;">
+                ${esc(verdict.text)}
+              </div>
+              <code>${esc(b.booking_code)}</code> · <strong>${esc(b.primary_guest_name)}</strong> (${b.party_size} guest/s)
+              <div class="muted">${esc(b.club_name)} (${esc(b.event_date)}) — ${esc(b.tier_name)} · Cutoff: ${esc(b.cutoff_time || 'None')}</div>
+              <div class="muted">Guests: ${esc((b.guest_names || []).join(', '))}</div>
+            </div>
+            <div style="display:flex;gap:0.5rem;align-items:center;">
+              <span class="status-badge status-${esc(b.status)}">${esc(b.status.replace('_', ' '))}</span>
+              ${
+                b.status === 'confirmed'
+                  ? `<button class="btn btn-primary btn-sm door-checkin-btn" data-code="${esc(b.booking_code)}">Check In Now</button>`
+                  : ''
+              }
+            </div>
+          </div>`;
+        })
+        .join('');
+
+      wrap.querySelectorAll('.door-checkin-btn').forEach((btn) => {
+        btn.onclick = () => performDoorCheckin(btn.dataset.code);
+      });
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  };
+
+  document.getElementById('refresh-passes-btn').onclick = loadMyPasses;
+  document.getElementById('refresh-door-btn').onclick = loadDoorRecent;
+
+  await initAuth();
+  await loadEvents();
+});
