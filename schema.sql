@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS events (
   age_limit TEXT NOT NULL DEFAULT '21+',
   description TEXT DEFAULT '',
   cover_gradient TEXT NOT NULL DEFAULT 'linear-gradient(145deg, #991b1b 0%, #3b0712 52%, #070709 100%)',
+  flyer_image TEXT DEFAULT '',
   is_published INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );

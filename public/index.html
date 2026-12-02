@@ -96,9 +96,12 @@
       <section id="events-section" class="catalog-section">
         <div class="catalog-bar">
           <div class="venue-pills" id="venue-pills"></div>
-          <div class="search-wrap">
-            <span class="search-icon" aria-hidden="true">⌕</span>
-            <input type="search" id="search-events" class="input" placeholder="Search venue, DJ, genre..." />
+          <div class="catalog-right">
+            <span class="ist-clock-pill" id="ist-clock-pill" title="Live IST club time"></span>
+            <div class="search-wrap">
+              <span class="search-icon" aria-hidden="true">⌕</span>
+              <input type="search" id="search-events" class="input" placeholder="Search venue, DJ, genre..." />
+            </div>
           </div>
         </div>
 
@@ -134,6 +137,7 @@
       <div class="subtabs">
         <button class="subtab-btn active" data-admintab="bookings">Guestlist &amp; Bookings</button>
         <button class="subtab-btn" data-admintab="create">+ List New Drop</button>
+        <button class="subtab-btn" data-admintab="flyers">Event Flyers</button>
         <button class="subtab-btn" data-admintab="manage">Venues &amp; Archive</button>
         <button class="subtab-btn" data-admintab="buyers">Buyers CRM</button>
         <button class="subtab-btn" data-admintab="users">Access Roles</button>
@@ -224,10 +228,24 @@
               </label>
             </div>
 
-            <div class="field">
-              <span class="field-label">Card Theme Mood</span>
-              <input type="hidden" name="cover_gradient" id="cover-gradient-input" value="linear-gradient(145deg, #991b1b 0%, #3b0712 52%, #070709 100%)" />
-              <div class="swatch-row" id="gradient-swatches"></div>
+            <div class="form-grid">
+              <div class="field">
+                <span class="field-label">Card Theme Mood (Fallback)</span>
+                <input type="hidden" name="cover_gradient" id="cover-gradient-input" value="linear-gradient(145deg, #991b1b 0%, #3b0712 52%, #070709 100%)" />
+                <div class="swatch-row" id="gradient-swatches"></div>
+              </div>
+
+              <div class="field">
+                <span class="field-label">Upload Event Flyer / Poster (Optional)</span>
+                <div class="flyer-upload-box">
+                  <input type="file" id="create-flyer-file" accept="image/png,image/jpeg,image/webp" class="hidden" />
+                  <input type="hidden" name="flyer_image" id="create-flyer-data" value="" />
+                  <label for="create-flyer-file" class="btn btn-secondary btn-sm">Choose Poster Image</label>
+                  <button type="button" id="create-flyer-clear" class="btn btn-danger btn-sm hidden">Remove</button>
+                  <span class="muted" id="create-flyer-status">Auto-compressed for fast loading</span>
+                </div>
+                <div id="create-flyer-preview" class="flyer-preview hidden"></div>
+              </div>
             </div>
 
             <label class="field">
@@ -251,6 +269,16 @@
             <button type="submit" class="btn btn-primary btn-lg">Publish Drop Live</button>
           </div>
         </form>
+      </div>
+
+      <!-- Admin Tab: Event Flyers Uploader -->
+      <div id="admintab-flyers" class="admintab">
+        <div class="card" style="margin-bottom:1.1rem;">
+          <span class="eyebrow">POSTER &amp; BANNER MANAGER</span>
+          <h3>Upload or Replace Event Flyers</h3>
+          <p class="muted">Upload your party poster for any club night—images are automatically resized and compressed for instant mobile loading.</p>
+        </div>
+        <div id="admin-flyers-grid" class="flyers-admin-grid"></div>
       </div>
 
       <!-- Admin Tab: Manage Events & Archive -->
@@ -356,9 +384,15 @@
         <div>
           <span class="role-badge role-door">GATE / DOOR STAFF</span>
           <h2 style="margin-top:0.35rem;">Door Check-In &amp; QR Verification</h2>
-          <p class="muted">Use your phone camera to scan the guest's QR ticket, or search by pass code / name.</p>
+          <p class="muted">Select your club gate, scan a guest QR ticket, or search by pass code / name.</p>
         </div>
-        <button class="btn btn-primary" id="door-cam-btn">Open Camera Scanner</button>
+        <div style="display:flex;gap:0.65rem;align-items:center;flex-wrap:wrap;">
+          <span class="ist-clock-pill" id="door-ist-clock"></span>
+          <select id="door-venue-filter" class="input" style="width:auto;min-width:210px;">
+            <option value="">All Venues / Gates</option>
+          </select>
+          <button class="btn btn-primary" id="door-cam-btn">Open Camera Scanner</button>
+        </div>
       </div>
 
       <div class="card">

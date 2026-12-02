@@ -1656,3 +1656,161 @@ select.input {
   border-radius: 10px;
   background: #000;
 }
+
+/* Catalog right + Live IST Clock & Cutoff Pills */
+.catalog-right {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.ist-clock-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #e4e4e7;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  padding: 0.46rem 0.8rem;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.cutoff-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 0.16rem 0.5rem;
+  border-radius: 6px;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.cutoff-live {
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  color: #6ee7b7;
+}
+
+.cutoff-soon {
+  background: rgba(245, 158, 11, 0.18);
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  color: #fcd34d;
+}
+
+.cutoff-passed {
+  background: rgba(239, 68, 68, 0.14);
+  border: 1px solid rgba(239, 68, 68, 0.32);
+  color: #fca5a5;
+}
+
+/* Flyer Images & Host Flyer Upload Studio */
+.event-banner.has-flyer {
+  min-height: 215px;
+  background-size: cover !important;
+  background-position: center !important;
+}
+
+.event-banner.has-flyer::after {
+  background: linear-gradient(to top, rgba(5, 5, 7, 0.92) 0%, rgba(5, 5, 7, 0.35) 55%, rgba(5, 5, 7, 0.65) 100%);
+}
+
+.modal-banner.has-flyer {
+  min-height: 190px;
+  background-size: cover !important;
+  background-position: center !important;
+  position: relative;
+}
+
+.modal-banner.has-flyer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, rgba(13, 13, 18, 0.96) 0%, rgba(13, 13, 18, 0.45) 60%, rgba(13, 13, 18, 0.72) 100%);
+  pointer-events: none;
+}
+
+.modal-banner.has-flyer > * {
+  position: relative;
+  z-index: 1;
+}
+
+.flyer-upload-box {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  min-height: 44px;
+  background: var(--input-bg);
+  border: 1px dashed rgba(255, 255, 255, 0.18);
+  border-radius: 10px;
+  padding: 0.45rem 0.75rem;
+}
+
+.flyer-preview {
+  margin-top: 0.55rem;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  max-height: 180px;
+  background: #000;
+}
+
+.flyer-preview img {
+  width: 100%;
+  max-height: 180px;
+  object-fit: cover;
+  display: block;
+}
+
+.flyers-admin-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  gap: 1.2rem;
+}
+
+.flyer-admin-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.flyer-admin-thumb {
+  height: 175px;
+  background-size: cover;
+  background-position: center;
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  padding: 1rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.flyer-admin-thumb::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, rgba(5, 5, 7, 0.9), transparent 65%);
+}
+
+.flyer-admin-thumb > * {
+  position: relative;
+  z-index: 1;
+}
+
+.flyer-admin-body {
+  padding: 1rem 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}

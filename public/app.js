@@ -103,6 +103,119 @@ function formatDateTimeUtc(sqliteUtc) {
   return `${day}${ordinalSuffix(day)} ${monthName}, ${h}:${min} ${period}`;
 }
 
+function getIstWallParts(ms = Date.now()) {
+  const ist = new Date(ms + 5.5 * 3600 * 1000);
+  return {
+    year: ist.getUTCFullYear(),
+    month: ist.getUTCMonth() + 1,
+    day: ist.getUTCDate(),
+    hours: ist.getUTCHours(),
+    minutes: ist.getUTCMinutes()
+  };
+}
+
+function istDateTimeToMs(dateStr, hhmm, addDays = 0) {
+  const dm = String(dateStr || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const tm = String(hhmm || '').match(/^(\d{1,2}):(\d{2})$/);
+  if (!dm || !tm) return null;
+  const utcBase = Date.UTC(Number(dm[1]), Number(dm[2]) - 1, Number(dm[3]) + addDays, Number(tm[1]), Number(tm[2]), 0);
+  return utcBase - 5.5 * 3600 * 1000;
+}
+
+function getCutoffInfo(eventDate, startTime, cutoffTime) {
+  if (!eventDate || !cutoffTime) return null;
+  const startH = Number(String(startTime || '21:00').split(':')[0]);
+  const cutH = Number(String(cutoffTime).split(':')[0]);
+  const nextMorning = startH >= 17 && cutH < 12 ? 1 : 0;
+
+  const cutoffMs = istDateTimeToMs(eventDate, cutoffTime, nextMorning);
+  const startMs = istDateTimeToMs(eventDate, startTime || '21:00', 0);
+  if (!cutoffMs) return null;
+
+  const now = Date.now();
+  const diffMs = cutoffMs - now;
+  if (diffMs <= 0) {
+    return { state: 'passed', label: 'CUTOFF PASSED', cls: 'cutoff-passed' };
+  }
+  const minsLeft = Math.ceil(diffMs / 60000);
+  if (minsLeft <= 180) {
+    const h = Math.floor(minsLeft / 60);
+    const m = minsLeft % 60;
+    return { state: 'soon', label: `CLOSES IN ${h ? `${h}h ` : ''}${m}m`, cls: 'cutoff-soon' };
+  }
+  if (startMs && now >= startMs && now < cutoffMs) {
+    return { state: 'live', label: 'DOORS OPEN', cls: 'cutoff-live' };
+  }
+  return null;
+}
+
+function updateIstClocks() {
+  const p = getIstWallParts();
+  const h12 = p.hours % 12 || 12;
+  const min = String(p.minutes).padStart(2, '0');
+  const ampm = p.hours >= 12 ? 'PM' : 'AM';
+  const label = `IST · ${h12}:${min} ${ampm}`;
+  const el1 = document.getElementById('ist-clock-pill');
+  const el2 = document.getElementById('door-ist-clock');
+  if (el1) el1.textContent = label;
+  if (el2) el2.textContent = label;
+}
+
+function getBannerAttrs(ev, baseClass) {
+  if (ev.flyer_image) {
+    return {
+      cls: `${baseClass} has-flyer`,
+      style: `background-image: url('${esc(ev.flyer_image)}'); background-color: #070709;`
+    };
+  }
+  return {
+    cls: baseClass,
+    style: `background: ${esc(ev.cover_gradient)}`
+  };
+}
+
+async function compressFlyerImage(file) {
+  if (!file) throw new Error('No image selected.');
+  const dataUrl = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Could not read file.'));
+    reader.readAsDataURL(file);
+  });
+  const img = await new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error('Invalid image file.'));
+    image.src = dataUrl;
+  });
+
+  const maxSide = 960;
+  let w = img.naturalWidth || img.width;
+  let h = img.naturalHeight || img.height;
+  if (w > maxSide || h > maxSide) {
+    const scale = maxSide / Math.max(w, h);
+    w = Math.round(w * scale);
+    h = Math.round(h * scale);
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(img, 0, 0, w, h);
+
+  let out = canvas.toDataURL('image/webp', 0.8);
+  if (!out.startsWith('data:image/webp')) {
+    out = canvas.toDataURL('image/jpeg', 0.82);
+  }
+  if (out.length > 380000) {
+    out = canvas.toDataURL('image/jpeg', 0.65);
+  }
+  if (out.length > 440000) {
+    throw new Error('Image is still too large after compression. Try a smaller image.');
+  }
+  return out;
+}
+
 function showToast(message, type = 'success') {
   const el = document.getElementById('toast');
   el.textContent = message;
@@ -254,7 +367,10 @@ async function switchView(viewName) {
   if (viewName === 'events') await loadEvents();
   if (viewName === 'passes') await loadMyPasses();
   if (viewName === 'admin') await loadAdminPanel();
-  if (viewName === 'door') await loadDoorRecent();
+  if (viewName === 'door') {
+    await populateDoorVenueFilter();
+    await loadDoorRecent();
+  }
 }
 
 // --- Events Discovery ---
@@ -309,22 +425,25 @@ function renderEventsGrid() {
 
   grid.innerHTML = filtered
     .map((ev) => {
+      const banner = getBannerAttrs(ev, 'event-banner');
       const tiersHtml = (ev.tiers || [])
-        .map(
-          (t) => `
+        .map((t) => {
+          const cutInfo = t.cutoff_time ? getCutoffInfo(ev.event_date, ev.start_time, t.cutoff_time) : null;
+          return `
           <div class="tier-chip">
-            <div>
+            <div style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;">
               <strong>${esc(t.name)}</strong>
               <span class="muted"> · ${t.cutoff_time ? `Cutoff ${esc(formatTime12h(t.cutoff_time))}` : 'All Night'} · ${t.remaining} left</span>
+              ${cutInfo ? `<span class="cutoff-pill ${cutInfo.cls}">${esc(cutInfo.label)}</span>` : ''}
             </div>
             <span class="tier-price ${t.price === 0 ? 'free' : ''}">${formatINR(t.price)}</span>
-          </div>`
-        )
+          </div>`;
+        })
         .join('');
 
       return `
         <article class="event-card">
-          <div class="event-banner" style="background: ${esc(ev.cover_gradient)}">
+          <div class="${banner.cls}" style="${banner.style}">
             <div class="event-banner-top">
               <span class="club-badge">${esc(ev.club_name)}</span>
               <span class="city-badge">${esc(ev.city)} · ${esc(formatDatePretty(ev.event_date))}</span>
@@ -382,12 +501,14 @@ function openBookingModal(eventId) {
       .map((t) => {
         const soldOut = t.remaining <= 0;
         const isSel = selectedTier && selectedTier.id === t.id;
+        const cutInfo = t.cutoff_time ? getCutoffInfo(ev.event_date, ev.start_time, t.cutoff_time) : null;
         return `
           <div class="tier-option ${isSel ? 'selected' : ''}" data-tier-id="${t.id}" style="${soldOut ? 'opacity:0.42;pointer-events:none;' : ''}">
             <div>
               <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
                 <strong>${esc(t.name)}</strong>
                 <span class="role-badge role-${t.category === 'table' ? 'admin' : 'guest'}">${esc(t.category)}</span>
+                ${cutInfo ? `<span class="cutoff-pill ${cutInfo.cls}">${esc(cutInfo.label)}</span>` : ''}
               </div>
               <div class="muted" style="margin-top:0.15rem;">${esc(t.description)} ${t.cutoff_time ? `· Cutoff ${esc(formatTime12h(t.cutoff_time))}` : ''}</div>
               <div class="muted">${t.remaining} ${t.category === 'table' ? 'table(s)' : 'spot(s)'} left · Max ${t.max_party_size}</div>
@@ -405,9 +526,10 @@ function openBookingModal(eventId) {
 
     const isPaid = totalEstimate > 0;
     const showUpiSection = isPaid && state.config.upiEnabled;
+    const modalBanner = getBannerAttrs(ev, 'modal-banner');
 
     body.innerHTML = `
-      <div class="modal-banner" style="background:${esc(ev.cover_gradient)}">
+      <div class="${modalBanner.cls}" style="${modalBanner.style}">
         <span class="club-badge">${esc(ev.club_name)} · ${esc(ev.city)}</span>
         <h2 style="margin-top:0.55rem;">${esc(ev.title)}</h2>
         <div class="meta-row" style="margin-top:0.45rem;">
@@ -686,6 +808,7 @@ async function loadAdminPanel() {
   state.adminBookings = bookings;
   state.adminBuyers = buyers;
   renderAdminBookingsTable(bookings);
+  renderAdminFlyersGrid(events);
   renderAdminEventsList(events);
   renderAdminBuyersTable(buyers);
   renderAdminUsersTable(users);
@@ -767,6 +890,101 @@ function renderAdminBookingsTable(bookings) {
   });
 
   window.__lastAdminBookings = filtered;
+}
+
+function renderAdminFlyersGrid(events) {
+  const grid = document.getElementById('admin-flyers-grid');
+  if (!grid) return;
+  if (!events.length) {
+    grid.innerHTML = `<div class="empty-state">No events created yet.</div>`;
+    return;
+  }
+
+  grid.innerHTML = events
+    .map((ev) => {
+      const bgStyle = ev.flyer_image
+        ? `background-image: url('${esc(ev.flyer_image)}'); background-color: #070709;`
+        : `background: ${esc(ev.cover_gradient)};`;
+      return `
+        <div class="flyer-admin-card">
+          <div class="flyer-admin-thumb" style="${bgStyle}">
+            <div>
+              <span class="club-badge">${esc(ev.club_name)}</span>
+              <h4 style="margin-top:0.4rem;">${esc(ev.title)}</h4>
+              <div class="muted">${esc(formatDatePretty(ev.event_date))}</div>
+            </div>
+          </div>
+          <div class="flyer-admin-body">
+            <input type="file" id="flyer-up-${ev.id}" class="hidden flyer-file-input" data-event-id="${ev.id}" accept="image/png,image/jpeg,image/webp" />
+            <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+              <label for="flyer-up-${ev.id}" class="btn btn-primary btn-sm" style="flex:1;">
+                ${ev.flyer_image ? 'Replace Flyer' : 'Upload Flyer'}
+              </label>
+              ${
+                ev.flyer_image
+                  ? `<button type="button" class="btn btn-danger btn-sm clear-flyer-btn" data-event-id="${ev.id}">Remove</button>`
+                  : ''
+              }
+            </div>
+            <div style="display:flex;gap:0.4rem;">
+              <input type="url" class="input flyer-url-input" data-event-id="${ev.id}" value="${ev.flyer_image && ev.flyer_image.startsWith('http') ? esc(ev.flyer_image) : ''}" placeholder="Or paste poster URL (https://...)" />
+              <button type="button" class="btn btn-secondary btn-sm save-flyer-url-btn" data-event-id="${ev.id}">Save</button>
+            </div>
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+
+  grid.querySelectorAll('.flyer-file-input').forEach((inp) => {
+    inp.onchange = async () => {
+      const file = inp.files?.[0];
+      if (!file) return;
+      try {
+        showToast('Compressing & uploading flyer...');
+        const dataUrl = await compressFlyerImage(file);
+        await api(`/api/admin/events/${inp.dataset.eventId}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ flyer_image: dataUrl })
+        });
+        showToast('Event flyer updated!', 'success');
+        await loadAdminPanel();
+        await loadEvents();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    };
+  });
+
+  grid.querySelectorAll('.clear-flyer-btn').forEach((btn) => {
+    btn.onclick = async () => {
+      await api(`/api/admin/events/${btn.dataset.eventId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ flyer_image: '' })
+      });
+      showToast('Flyer removed.');
+      await loadAdminPanel();
+      await loadEvents();
+    };
+  });
+
+  grid.querySelectorAll('.save-flyer-url-btn').forEach((btn) => {
+    btn.onclick = async () => {
+      const input = grid.querySelector(`.flyer-url-input[data-event-id="${btn.dataset.eventId}"]`);
+      const urlVal = input?.value?.trim() || '';
+      try {
+        await api(`/api/admin/events/${btn.dataset.eventId}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ flyer_image: urlVal })
+        });
+        showToast('Flyer URL saved!', 'success');
+        await loadAdminPanel();
+        await loadEvents();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    };
+  });
 }
 
 function renderAdminEventsList(events) {
@@ -1033,12 +1251,30 @@ function stopDoorScanner() {
   document.getElementById('door-scanner-box')?.classList.add('hidden');
 }
 
+async function populateDoorVenueFilter() {
+  const sel = document.getElementById('door-venue-filter');
+  if (!sel) return;
+  try {
+    const { events } = await api('/api/events');
+    const prev = sel.value;
+    const clubs = [...new Set(events.map((e) => e.club_name))];
+    sel.innerHTML =
+      `<option value="">All Venues / Gates</option>` +
+      clubs.map((c) => `<option value="${esc(c)}">${esc(c)} Gate Only</option>`).join('');
+    if ([...sel.options].some((o) => o.value === prev)) sel.value = prev;
+  } catch {
+    // ignore
+  }
+}
+
 async function loadDoorRecent() {
   if (!['root', 'admin', 'door'].includes(state.user?.role)) return;
-  const { bookings } = await api('/api/door/recent');
+  const clubFilter = document.getElementById('door-venue-filter')?.value || '';
+  const qs = clubFilter ? `?club=${encodeURIComponent(clubFilter)}` : '';
+  const { bookings } = await api(`/api/door/recent${qs}`);
   const wrap = document.getElementById('door-recent-list');
   if (!bookings.length) {
-    wrap.innerHTML = `<div class="muted">No active passes yet.</div>`;
+    wrap.innerHTML = `<div class="muted">No active passes${clubFilter ? ` for ${esc(clubFilter)}` : ''}.</div>`;
     return;
   }
   wrap.innerHTML = bookings
@@ -1273,6 +1509,43 @@ document.addEventListener('DOMContentLoaded', async () => {
   };
 
   initGradientSwatches();
+  const flyerFileInp = document.getElementById('create-flyer-file');
+  const flyerDataInp = document.getElementById('create-flyer-data');
+  const flyerPreview = document.getElementById('create-flyer-preview');
+  const flyerClearBtn = document.getElementById('create-flyer-clear');
+  const flyerStatus = document.getElementById('create-flyer-status');
+
+  const resetCreateFlyer = () => {
+    if (flyerFileInp) flyerFileInp.value = '';
+    if (flyerDataInp) flyerDataInp.value = '';
+    if (flyerPreview) {
+      flyerPreview.innerHTML = '';
+      flyerPreview.classList.add('hidden');
+    }
+    if (flyerClearBtn) flyerClearBtn.classList.add('hidden');
+    if (flyerStatus) flyerStatus.textContent = 'Auto-compressed for fast loading';
+  };
+
+  if (flyerFileInp) {
+    flyerFileInp.onchange = async () => {
+      const file = flyerFileInp.files?.[0];
+      if (!file) return;
+      try {
+        if (flyerStatus) flyerStatus.textContent = 'Compressing...';
+        const dataUrl = await compressFlyerImage(file);
+        flyerDataInp.value = dataUrl;
+        flyerPreview.innerHTML = `<img src="${dataUrl}" alt="Flyer preview" />`;
+        flyerPreview.classList.remove('hidden');
+        flyerClearBtn.classList.remove('hidden');
+        if (flyerStatus) flyerStatus.textContent = `Ready (${Math.round(dataUrl.length / 1024)} KB)`;
+      } catch (err) {
+        resetCreateFlyer();
+        showToast(err.message, 'error');
+      }
+    };
+  }
+  if (flyerClearBtn) flyerClearBtn.onclick = resetCreateFlyer;
+
   const dateInput = document.querySelector('#create-event-form input[name="event_date"]');
   dateInput.value = new Date().toISOString().slice(0, 10);
   addTierRow({ name: 'Couple Guestlist', category: 'guestlist', price: 0, cutoff_time: '22:30', capacity: 60, max_party_size: 2, description: 'Free couple entry before cutoff.' });
@@ -1306,12 +1579,14 @@ document.addEventListener('DOMContentLoaded', async () => {
           genre: fd.get('genre'),
           dress_code: fd.get('dress_code'),
           cover_gradient: fd.get('cover_gradient'),
+          flyer_image: fd.get('flyer_image'),
           description: fd.get('description'),
           tiers
         })
       });
       showToast('Club drop published to SOLDOUT.ERA!');
       e.target.reset();
+      resetCreateFlyer();
       dateInput.value = new Date().toISOString().slice(0, 10);
       await loadAdminPanel();
       document.querySelector('.subtab-btn[data-admintab="manage"]').click();
@@ -1322,6 +1597,11 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   document.getElementById('door-cam-btn').onclick = startDoorScanner;
   document.getElementById('door-cam-stop').onclick = stopDoorScanner;
+  document.getElementById('door-venue-filter').onchange = () => {
+    loadDoorRecent();
+    const q = document.getElementById('door-query').value.trim();
+    if (q) document.getElementById('door-lookup-form').dispatchEvent(new Event('submit'));
+  };
 
   document.getElementById('door-lookup-form').onsubmit = async (e) => {
     e.preventDefault();
@@ -1330,20 +1610,23 @@ document.addEventListener('DOMContentLoaded', async () => {
     try {
       const { results } = await api(`/api/door/lookup?q=${encodeURIComponent(q)}`);
       const wrap = document.getElementById('door-results');
+      const gateClub = document.getElementById('door-venue-filter')?.value || '';
       if (!results.length) {
         wrap.innerHTML = `<div class="muted">No passes matched "${esc(q)}".</div>`;
         return;
       }
       wrap.innerHTML = results
         .map((b) => {
-          const verdict =
-            b.status === 'confirmed'
-              ? { text: 'VALID FOR ENTRY', color: '#6ee7b7', border: '#10b981' }
-              : b.status === 'checked_in'
-              ? { text: `ALREADY USED · CHECKED IN ${b.checked_in_at ? formatDateTimeUtc(b.checked_in_at) : 'AT GATE'}`, color: '#fca5a5', border: '#ef4444' }
-              : b.status === 'pending'
-              ? { text: 'PENDING HOST APPROVAL', color: '#fcd34d', border: '#f59e0b' }
-              : { text: 'CANCELLED · DO NOT ADMIT', color: '#fca5a5', border: '#ef4444' };
+          const wrongVenue = gateClub && b.club_name.toUpperCase() !== gateClub.toUpperCase();
+          const verdict = wrongVenue
+            ? { text: `WRONG VENUE · THIS PASS IS FOR ${b.club_name}`, color: '#fcd34d', border: '#f59e0b' }
+            : b.status === 'confirmed'
+            ? { text: 'VALID FOR ENTRY', color: '#6ee7b7', border: '#10b981' }
+            : b.status === 'checked_in'
+            ? { text: `ALREADY USED · CHECKED IN ${b.checked_in_at ? formatDateTimeUtc(b.checked_in_at) : 'AT GATE'}`, color: '#fca5a5', border: '#ef4444' }
+            : b.status === 'pending'
+            ? { text: 'PENDING HOST APPROVAL', color: '#fcd34d', border: '#f59e0b' }
+            : { text: 'CANCELLED · DO NOT ADMIT', color: '#fca5a5', border: '#ef4444' };
 
           return `
           <div class="door-result-card" style="border-left-color:${verdict.border};">
@@ -1358,7 +1641,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             <div style="display:flex;gap:0.5rem;align-items:center;">
               <span class="status-badge status-${esc(b.status)}">${esc(b.status.replace('_', ' '))}</span>
               ${
-                b.status === 'confirmed'
+                b.status === 'confirmed' && !wrongVenue
                   ? `<button class="btn btn-primary btn-sm door-checkin-btn" data-code="${esc(b.booking_code)}">Check In Now</button>`
                   : ''
               }
@@ -1377,6 +1660,12 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   document.getElementById('refresh-passes-btn').onclick = loadMyPasses;
   document.getElementById('refresh-door-btn').onclick = loadDoorRecent;
+
+  updateIstClocks();
+  setInterval(() => {
+    updateIstClocks();
+    if (state.currentView === 'events' && state.events.length) renderEventsGrid();
+  }, 30000);
 
   await initAuth();
   await loadEvents();

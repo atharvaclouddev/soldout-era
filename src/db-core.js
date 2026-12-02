@@ -59,6 +59,7 @@ const SCHEMA_STATEMENTS = [
     age_limit TEXT NOT NULL DEFAULT '21+',
     description TEXT DEFAULT '',
     cover_gradient TEXT NOT NULL DEFAULT 'linear-gradient(145deg, #991b1b 0%, #3b0712 52%, #070709 100%)',
+    flyer_image TEXT DEFAULT '',
     is_published INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   )`,
@@ -124,6 +125,13 @@ export async function ensureSchemaAndSeed(db, env = {}) {
   initPromise = (async () => {
     for (const stmt of SCHEMA_STATEMENTS) {
       await db.execute(stmt);
+    }
+
+    try {
+      await db.execute(`ALTER TABLE events ADD COLUMN flyer_image TEXT DEFAULT ''`);
+    } catch (err) {
+      const msg = String(err?.message || '').toLowerCase();
+      if (!msg.includes('duplicate column')) throw err;
     }
 
     const defaults = {

@@ -135,6 +135,21 @@ function hydrateBooking(b) {
   };
 }
 
+function sanitizeFlyerImage(val) {
+  if (val === undefined || val === null) return undefined;
+  const s = String(val).trim();
+  if (!s) return '';
+  if (s.length > 450000) {
+    throw new Error('Flyer image is too large after compression. Please choose a smaller image.');
+  }
+  const okData = /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(s);
+  const okUrl = /^https?:\/\/.+$/i.test(s);
+  if (!okData && !okUrl) {
+    throw new Error('Flyer must be a PNG/JPG/WebP image upload or an http(s) image URL.');
+  }
+  return s;
+}
+
 export async function handleApiRequest(request, env, db) {
   await ensureSchemaAndSeed(db, env);
 
@@ -558,17 +573,23 @@ export async function handleApiRequest(request, env, db) {
 
     if (method === 'POST' && path === '/api/admin/events') {
       const body = await readJsonBody(request);
-      const { club_name, title, city, venue_address, event_date, start_time, genre, dress_code, age_limit, description, cover_gradient, tiers } = body;
+      const { club_name, title, city, venue_address, event_date, start_time, genre, dress_code, age_limit, description, cover_gradient, flyer_image, tiers } = body;
       if (!club_name?.trim() || !title?.trim() || !city?.trim() || !event_date?.trim()) {
         return json({ error: 'Club name, event title, city, and date are required.' }, 400);
       }
       if (!Array.isArray(tiers) || tiers.length === 0) {
         return json({ error: 'Add at least one guestlist, pass, or table tier.' }, 400);
       }
+      let cleanFlyer = '';
+      try {
+        cleanFlyer = sanitizeFlyerImage(flyer_image) || '';
+      } catch (err) {
+        return json({ error: err.message }, 400);
+      }
 
       const evRes = await db.execute(
-        `INSERT INTO events (admin_id, club_name, title, city, venue_address, event_date, start_time, genre, dress_code, age_limit, description, cover_gradient, is_published)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+        `INSERT INTO events (admin_id, club_name, title, city, venue_address, event_date, start_time, genre, dress_code, age_limit, description, cover_gradient, flyer_image, is_published)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
         [
           user.id,
           club_name.trim().toUpperCase(),
@@ -581,7 +602,8 @@ export async function handleApiRequest(request, env, db) {
           (dress_code || 'Smart Clubwear').trim(),
           (age_limit || '21+').trim(),
           (description || '').trim(),
-          cover_gradient || 'linear-gradient(145deg, #991b1b 0%, #3b0712 52%, #070709 100%)'
+          cover_gradient || 'linear-gradient(145deg, #991b1b 0%, #3b0712 52%, #070709 100%)',
+          cleanFlyer
         ]
       );
       const eventId = evRes.lastInsertRowid;
@@ -617,7 +639,15 @@ export async function handleApiRequest(request, env, db) {
       if (!existing) return json({ error: 'Event not found.' }, 404);
       const body = await readJsonBody(request);
       const isPublished = body?.is_published !== undefined ? (body.is_published ? 1 : 0) : existing.is_published;
-      await db.execute('UPDATE events SET is_published = ? WHERE id = ?', [isPublished, eventId]);
+      let nextFlyer = existing.flyer_image || '';
+      if (body?.flyer_image !== undefined) {
+        try {
+          nextFlyer = sanitizeFlyerImage(body.flyer_image);
+        } catch (err) {
+          return json({ error: err.message }, 400);
+        }
+      }
+      await db.execute('UPDATE events SET is_published = ?, flyer_image = ? WHERE id = ?', [isPublished, nextFlyer, eventId]);
       const updated = await db.queryOne('SELECT * FROM events WHERE id = ?', [eventId]);
       return json({ event: await hydrateEvent(db, updated) });
     }
@@ -878,15 +908,26 @@ export async function handleApiRequest(request, env, db) {
     }
 
     if (method === 'GET' && path === '/api/door/recent') {
-      const rows = await db.queryAll(
-        `SELECT b.*, e.club_name, e.title AS event_title, t.name AS tier_name, t.cutoff_time
-         FROM bookings b
-         JOIN events e ON e.id = b.event_id
-         JOIN pass_tiers t ON t.id = b.tier_id
-         WHERE b.status IN ('confirmed', 'checked_in')
-         ORDER BY CASE WHEN b.status = 'checked_in' THEN 0 ELSE 1 END, b.checked_in_at DESC, b.id DESC
-         LIMIT 25`
-      );
+      const club = String(url.searchParams.get('club') || '').trim();
+      const eventId = url.searchParams.get('event_id');
+      let sql = `
+        SELECT b.*, e.club_name, e.title AS event_title, e.event_date, t.name AS tier_name, t.cutoff_time
+        FROM bookings b
+        JOIN events e ON e.id = b.event_id
+        JOIN pass_tiers t ON t.id = b.tier_id
+        WHERE b.status IN ('confirmed', 'checked_in')
+      `;
+      const params = [];
+      if (club) {
+        sql += ' AND UPPER(e.club_name) = UPPER(?)';
+        params.push(club);
+      }
+      if (eventId) {
+        sql += ' AND b.event_id = ?';
+        params.push(Number(eventId));
+      }
+      sql += ` ORDER BY CASE WHEN b.status = 'checked_in' THEN 0 ELSE 1 END, b.checked_in_at DESC, b.id DESC LIMIT 40`;
+      const rows = await db.queryAll(sql, params);
       return json({ bookings: rows });
     }
   }
