@@ -11,7 +11,7 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "soldout-era-db",
+      "database_name": "soldouteraz",
       "database_id": "084ee742-e6a3-409f-a431-127aa31af9ba"
     }
   ],
