@@ -129,12 +129,30 @@ export async function ensureSchemaAndSeed(db, env = {}) {
     const defaults = {
       upi_id: env.DEFAULT_UPI_ID || '',
       upi_name: 'SOLDOUT.ERA',
-      whatsapp_url: 'https://chat.whatsapp.com/J6eEX65ZulnGVgOgJtkHe6',
+      whatsapp_url: 'https://chat.whatsapp.com/J6eEX65ZuInGVgOgJtkHe6',
       brand_city: 'Indore'
     };
     for (const [k, v] of Object.entries(defaults)) {
       await db.execute('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)', [k, v]);
     }
+
+    // Migrate old typo WhatsApp URL and strip any previously seeded demo names/phones/bookings
+    await db.execute(
+      `UPDATE settings SET value = ? WHERE key = 'whatsapp_url' AND value = ?`,
+      ['https://chat.whatsapp.com/J6eEX65ZuInGVgOgJtkHe6', 'https://chat.whatsapp.com/J6eEX65ZulnGVgOgJtkHe6']
+    );
+    await db.execute(
+      `DELETE FROM bookings WHERE booking_code IN ('ATH-9042A', 'XIR-5518B', 'ATH-7721C')`
+    );
+    await db.execute(
+      `DELETE FROM buyers_crm WHERE email = 'guest@soldout.era' AND name = 'Aarav Sharma'`
+    );
+    await db.execute(
+      `UPDATE users SET phone = '' WHERE phone IN ('+91 98000 00001', '+91 98765 43210', '+91 98111 22334', '+91 99000 11223')`
+    );
+    await db.execute(
+      `UPDATE users SET name = 'Guest' WHERE email = 'guest@soldout.era' AND name = 'Aarav Sharma'`
+    );
 
     const countRow = await db.queryOne('SELECT COUNT(*) AS c FROM users');
     if ((countRow?.c || 0) === 0) {
@@ -203,23 +221,22 @@ async function seedInitialData(db, env) {
 
   await db.execute(
     'INSERT INTO users (name, email, phone, password_hash, role, auth_provider) VALUES (?, ?, ?, ?, ?, ?)',
-    ['Root Owner', 'root@soldout.era', '+91 98000 00001', rootHash, 'root', 'local']
+    ['Root', 'root@soldout.era', '', rootHash, 'root', 'local']
   );
   const adminRes = await db.execute(
     'INSERT INTO users (name, email, phone, password_hash, role, auth_provider) VALUES (?, ?, ?, ?, ?, ?)',
-    ['SoldOut Host (Admin)', 'admin@soldout.era', '+91 98765 43210', adminHash, 'admin', 'local']
-  );
-  const guestRes = await db.execute(
-    'INSERT INTO users (name, email, phone, password_hash, role, auth_provider) VALUES (?, ?, ?, ?, ?, ?)',
-    ['Aarav Sharma', 'guest@soldout.era', '+91 98111 22334', guestHash, 'guest', 'local']
+    ['Host Admin', 'admin@soldout.era', '', adminHash, 'admin', 'local']
   );
   await db.execute(
     'INSERT INTO users (name, email, phone, password_hash, role, auth_provider) VALUES (?, ?, ?, ?, ?, ?)',
-    ['Gate Security', 'gate@soldout.era', '+91 99000 11223', doorHash, 'door', 'local']
+    ['Guest', 'guest@soldout.era', '', guestHash, 'guest', 'local']
+  );
+  await db.execute(
+    'INSERT INTO users (name, email, phone, password_hash, role, auth_provider) VALUES (?, ?, ?, ?, ?, ?)',
+    ['Gate Staff', 'gate@soldout.era', '', doorHash, 'door', 'local']
   );
 
   const adminId = adminRes.lastInsertRowid;
-  const guestId = guestRes.lastInsertRowid;
 
   const today = new Date();
   const fmt = (offsetDays) => new Date(today.getTime() + offsetDays * 86400000).toISOString().slice(0, 10);
@@ -276,33 +293,4 @@ async function seedInitialData(db, env) {
   ]);
   await db.execute(insertTierSql, [ev4.lastInsertRowid, 'Student Guestlist', 'guestlist', 0, 0, '22:00', 100, 2, 0, 'Free entry before 10:00 PM.']);
   await db.execute(insertTierSql, [ev4.lastInsertRowid, 'All-Night Entry Pass', 'pass', 800, 500, '00:00', 120, 4, 0, 'Priority all-night entry with ₹500 redeemable.']);
-
-  const firstTier = await db.queryOne('SELECT id FROM pass_tiers WHERE event_id = ? AND name = ?', [ev1.lastInsertRowid, 'Couple Guestlist']);
-  const secondTier = await db.queryOne('SELECT id FROM pass_tiers WHERE event_id = ? AND name = ?', [ev2.lastInsertRowid, 'Early Bird Couple Guestlist']);
-  const tableTier = await db.queryOne('SELECT id FROM pass_tiers WHERE event_id = ? AND category = ?', [ev1.lastInsertRowid, 'table']);
-
-  await db.execute(
-    `INSERT INTO bookings (booking_code, event_id, tier_id, user_id, primary_guest_name, guest_names_json, party_size, phone, promo_code, payment_method, payment_status, status)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ['ATH-9042A', ev1.lastInsertRowid, firstTier.id, guestId, 'Aarav Sharma', JSON.stringify(['Aarav Sharma', 'Riya Patel']), 2, '+91 98111 22334', 'SOLDOUT', 'free', 'none', 'confirmed']
-  );
-  await db.execute(
-    `INSERT INTO bookings (booking_code, event_id, tier_id, user_id, primary_guest_name, guest_names_json, party_size, phone, promo_code, payment_method, payment_status, status)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ['XIR-5518B', ev2.lastInsertRowid, secondTier.id, guestId, 'Aarav Sharma', JSON.stringify(['Aarav Sharma', 'Riya Patel']), 2, '+91 98111 22334', '', 'free', 'none', 'confirmed']
-  );
-  await db.execute(
-    `INSERT INTO bookings (booking_code, event_id, tier_id, user_id, primary_guest_name, guest_names_json, party_size, phone, promo_code, payment_method, payment_status, status)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ['ATH-7721C', ev1.lastInsertRowid, tableTier.id, guestId, 'Kabir Malhotra', JSON.stringify(['Kabir Malhotra', 'Dev', 'Zoya', 'Meera']), 4, '+91 98222 44556', 'VIPERA', 'pay_at_gate', 'pending', 'pending']
-  );
-
-  await upsertBuyerCrm(db, {
-    email: 'guest@soldout.era',
-    name: 'Aarav Sharma',
-    phone: '+91 98111 22334',
-    eventLabel: 'ATHOS · SoldOut Saturday',
-    promoCode: 'SOLDOUT',
-    bookingsDelta: 2
-  });
 }

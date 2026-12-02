@@ -6,7 +6,7 @@ const state = {
     upiEnabled: false,
     upiId: '',
     upiName: 'SOLDOUT.ERA',
-    whatsappUrl: 'https://chat.whatsapp.com/J6eEX65ZulnGVgOgJtkHe6'
+    whatsappUrl: 'https://chat.whatsapp.com/J6eEX65ZuInGVgOgJtkHe6'
   },
   events: [],
   adminBookings: null,
@@ -390,7 +390,7 @@ function openBookingModal(eventId) {
               <span class="field-label">WhatsApp Phone <span class="req">*</span></span>
               <div class="input-group">
                 <span class="input-prefix">+91</span>
-                <input type="tel" id="book-phone" value="${esc((state.user.phone || '').replace(/^\+91\s*/, ''))}" placeholder="98765 43210" required />
+                <input type="tel" id="book-phone" value="${esc((state.user.phone || '').replace(/^\+91\s*/, ''))}" placeholder="10-digit WhatsApp number" required />
               </div>
             </label>
           </div>
