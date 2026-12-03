@@ -367,6 +367,19 @@
             <input type="url" name="whatsapp_url" placeholder="https://chat.whatsapp.com/..." />
           </label>
           <label class="field">
+            <span class="field-label">Host WhatsApp Number (for Booking Confirmations)</span>
+            <div class="input-group">
+              <span class="input-prefix">+91</span>
+              <input type="tel" name="host_whatsapp_phone" placeholder="10-digit WhatsApp number" />
+            </div>
+            <span class="muted">Guests get a 1-tap button after booking to send their confirmation to this number.</span>
+          </label>
+          <label class="field">
+            <span class="field-label">Auto-Alert CallMeBot API Key (Optional, ₹0)</span>
+            <input type="text" name="callmebot_apikey" placeholder="Optional — for instant silent WhatsApp alerts to host" />
+            <span class="muted">Free personal alert: message "I allow callmebot to send me messages" to CallMeBot on WhatsApp and paste your key here.</span>
+          </label>
+          <label class="field">
             <span class="field-label">Primary City</span>
             <input type="text" name="brand_city" placeholder="Indore" />
           </label>

@@ -150,7 +150,29 @@ function sanitizeFlyerImage(val) {
   return s;
 }
 
-export async function handleApiRequest(request, env, db) {
+function normalizeWaDigits(raw) {
+  const digits = String(raw || '').replace(/\D/g, '');
+  if (!digits) return '';
+  return digits.length === 10 ? `91${digits}` : digits;
+}
+
+async function notifyHostViaCallMeBot(settings, booking) {
+  const phone = normalizeWaDigits(settings.host_whatsapp_phone);
+  const apikey = String(settings.callmebot_apikey || '').trim();
+  if (!phone || !apikey) return;
+  const text = [
+    `SOLDOUT.ERA New Booking`,
+    `Code: ${booking.booking_code}`,
+    `Event: ${booking.club_name} - ${booking.event_title} (${booking.event_date})`,
+    `Tier: ${booking.tier_name} (${booking.party_size} guest/s)`,
+    `Guest: ${booking.primary_guest_name} | ${booking.phone}`,
+    booking.utr_number ? `UTR: ${booking.utr_number}` : `Status: ${booking.status.toUpperCase()}`
+  ].join('\n');
+  const endpoint = `https://api.callmebot.com/whatsapp.php?phone=${encodeURIComponent(phone)}&text=${encodeURIComponent(text)}&apikey=${encodeURIComponent(apikey)}`;
+  await fetch(endpoint).catch(() => {});
+}
+
+export async function handleApiRequest(request, env, db, ctx = null) {
   await ensureSchemaAndSeed(db, env);
 
   const url = new URL(request.url);
@@ -206,6 +228,7 @@ export async function handleApiRequest(request, env, db) {
       upiId: settings.upi_id || '',
       upiName: settings.upi_name || 'SOLDOUT.ERA',
       whatsappUrl: settings.whatsapp_url || '',
+      hostWhatsappPhone: normalizeWaDigits(settings.host_whatsapp_phone || ''),
       brandCity: settings.brand_city || 'Indore'
     });
   }
@@ -531,7 +554,15 @@ export async function handleApiRequest(request, env, db) {
       [result.lastInsertRowid]
     );
 
-    return json({ booking: hydrateBooking(created) }, 201);
+    const hydrated = hydrateBooking(created);
+    const settings = await getSettings(db);
+    if (settings.host_whatsapp_phone && settings.callmebot_apikey) {
+      const notifyPromise = notifyHostViaCallMeBot(settings, hydrated);
+      if (ctx?.waitUntil) ctx.waitUntil(notifyPromise);
+      else notifyPromise.catch(() => {});
+    }
+
+    return json({ booking: hydrated }, 201);
   }
 
   if (method === 'GET' && path === '/api/bookings/mine') {
@@ -811,11 +842,12 @@ export async function handleApiRequest(request, env, db) {
 
     if (method === 'PUT' && path === '/api/admin/settings') {
       const body = await readJsonBody(request);
-      for (const key of ['upi_id', 'upi_name', 'whatsapp_url', 'brand_city']) {
+      for (const key of ['upi_id', 'upi_name', 'whatsapp_url', 'host_whatsapp_phone', 'callmebot_apikey', 'brand_city']) {
         if (body?.[key] !== undefined) {
+          const val = key === 'host_whatsapp_phone' ? normalizeWaDigits(body[key]) : String(body[key]).trim();
           await db.execute(
             'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
-            [key, String(body[key]).trim()]
+            [key, val]
           );
         }
       }

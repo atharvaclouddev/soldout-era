@@ -52,6 +52,25 @@ function formatINR(amount) {
   return `₹${Number(amount).toLocaleString('en-IN')}`;
 }
 
+function buildHostWhatsAppUrl(b) {
+  const hostPhone = String(state.config.hostWhatsappPhone || '').replace(/\D/g, '');
+  if (!hostPhone) return '';
+  const statusLine =
+    b.status === 'pending'
+      ? 'My booking request has been submitted for approval:'
+      : 'My booking is confirmed!';
+  const lines = [
+    `Hey SOLDOUT.ERA! ${statusLine}`,
+    `Pass Code: ${b.booking_code}`,
+    `Venue: ${b.club_name} — ${b.event_title}`,
+    `Date: ${formatDatePretty(b.event_date)} · ${formatTime12h(b.start_time)}`,
+    `Tier: ${b.tier_name} (${b.party_size} guest/s)`,
+    `Guests: ${(b.guest_names || [b.primary_guest_name]).join(', ')}`,
+    b.utr_number ? `UPI UTR: ${b.utr_number}` : null
+  ].filter(Boolean);
+  return `https://wa.me/${hostPhone}?text=${encodeURIComponent(lines.join('\n'))}`;
+}
+
 const MONTHS = [
   'January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December'
@@ -701,7 +720,6 @@ function openBookingModal(eventId) {
             utr_number: utrInput ? utrInput.value : ''
           })
         });
-        closeModal('booking-modal');
         showToast(
           booking.status === 'pending'
             ? `Submitted (${booking.booking_code})! Host will confirm shortly.`
@@ -709,7 +727,37 @@ function openBookingModal(eventId) {
           'success'
         );
         await loadEvents();
-        await switchView('passes');
+
+        const waUrl = buildHostWhatsAppUrl(booking);
+        body.innerHTML = `
+          <div class="modal-banner ${ev.flyer_image ? 'has-flyer' : ''}" style="${ev.flyer_image ? `background-image:url('${esc(ev.flyer_image)}');background-color:#070709;` : `background:${esc(ev.cover_gradient)}`}">
+            <span class="status-badge status-${esc(booking.status)}">${booking.status === 'pending' ? 'Request Submitted' : 'Booking Confirmed'}</span>
+            <h2 style="margin-top:0.55rem;">${esc(booking.club_name)} — ${esc(booking.event_title)}</h2>
+            <div class="muted" style="margin-top:0.25rem;">${esc(formatDatePretty(booking.event_date))} · ${esc(formatTime12h(booking.start_time))}</div>
+          </div>
+          <div class="modal-body-pad" style="align-items:center;text-align:center;">
+            <div class="pass-qr-wrap" style="width:100%;justify-content:center;">
+              <img src="${booking.qr_data_url}" alt="QR Pass ${esc(booking.booking_code)}" />
+              <div style="text-align:left;font-size:0.86rem;display:flex;flex-direction:column;gap:0.25rem;">
+                <div><strong>Pass Code:</strong> <code>${esc(booking.booking_code)}</code></div>
+                <div><strong>Tier:</strong> ${esc(booking.tier_name)}</div>
+                <div><strong>Party (${booking.party_size}):</strong> ${esc((booking.guest_names || []).join(', '))}</div>
+              </div>
+            </div>
+            ${
+              waUrl
+                ? `<a href="${esc(waUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp btn-lg full-w">
+                     Send Booking Confirmation to Host on WhatsApp ↗
+                   </a>`
+                : ''
+            }
+            <button type="button" id="go-my-passes-btn" class="btn btn-secondary full-w">View in My QR Passes</button>
+          </div>
+        `;
+        document.getElementById('go-my-passes-btn').onclick = async () => {
+          closeModal('booking-modal');
+          await switchView('passes');
+        };
       } catch (err) {
         showToast(err.message, 'error');
       }
@@ -731,8 +779,9 @@ async function loadMyPasses() {
   }
 
   grid.innerHTML = bookings
-    .map(
-      (b) => `
+    .map((b) => {
+      const waUrl = ['confirmed', 'pending'].includes(b.status) ? buildHostWhatsAppUrl(b) : '';
+      return `
       <div class="pass-card">
         <div class="pass-top">
           <div>
@@ -754,16 +803,19 @@ async function loadMyPasses() {
           </div>
         </div>
 
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
           <span class="muted">${b.checked_in_at ? `Entered on ${esc(formatDateTimeUtc(b.checked_in_at))}` : esc(b.venue_address)}</span>
-          ${
-            ['confirmed', 'pending'].includes(b.status)
-              ? `<button class="btn btn-danger btn-sm cancel-pass-btn" data-id="${b.id}">Cancel</button>`
-              : ''
-          }
+          <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+            ${waUrl ? `<a href="${esc(waUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp btn-sm">WhatsApp Host ↗</a>` : ''}
+            ${
+              ['confirmed', 'pending'].includes(b.status)
+                ? `<button class="btn btn-danger btn-sm cancel-pass-btn" data-id="${b.id}">Cancel</button>`
+                : ''
+            }
+          </div>
         </div>
-      </div>`
-    )
+      </div>`;
+    })
     .join('');
 
   grid.querySelectorAll('.cancel-pass-btn').forEach((btn) => {
@@ -819,6 +871,8 @@ async function loadAdminPanel() {
     sForm.querySelector('[name="upi_id"]').value = settings.upi_id || '';
     sForm.querySelector('[name="upi_name"]').value = settings.upi_name || 'SOLDOUT.ERA';
     sForm.querySelector('[name="whatsapp_url"]').value = settings.whatsapp_url || '';
+    sForm.querySelector('[name="host_whatsapp_phone"]').value = (settings.host_whatsapp_phone || '').replace(/^91(\d{10})$/, '$1');
+    sForm.querySelector('[name="callmebot_apikey"]').value = settings.callmebot_apikey || '';
     sForm.querySelector('[name="brand_city"]').value = settings.brand_city || 'Indore';
   }
 }
@@ -1498,6 +1552,8 @@ document.addEventListener('DOMContentLoaded', async () => {
           upi_id: fd.get('upi_id'),
           upi_name: fd.get('upi_name'),
           whatsapp_url: fd.get('whatsapp_url'),
+          host_whatsapp_phone: fd.get('host_whatsapp_phone'),
+          callmebot_apikey: fd.get('callmebot_apikey'),
           brand_city: fd.get('brand_city')
         })
       });

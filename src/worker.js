@@ -2,7 +2,7 @@ import { createD1Adapter } from './db-core.js';
 import { handleApiRequest } from './api-handler.js';
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
 
     if (url.pathname.startsWith('/api/')) {
@@ -14,7 +14,7 @@ export default {
       }
       try {
         const db = createD1Adapter(env.DB);
-        return await handleApiRequest(request, env, db);
+        return await handleApiRequest(request, env, db, ctx);
       } catch (err) {
         console.error('Worker API error:', err);
         return new Response(JSON.stringify({ error: err?.message || 'Internal Worker error.' }), {

@@ -138,6 +138,8 @@ export async function ensureSchemaAndSeed(db, env = {}) {
       upi_id: env.DEFAULT_UPI_ID || '',
       upi_name: 'SOLDOUT.ERA',
       whatsapp_url: 'https://chat.whatsapp.com/J6eEX65ZuInGVgOgJtkHe6',
+      host_whatsapp_phone: env.HOST_WHATSAPP_PHONE || '',
+      callmebot_apikey: env.CALLMEBOT_APIKEY || '',
       brand_city: 'Indore'
     };
     for (const [k, v] of Object.entries(defaults)) {
