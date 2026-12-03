@@ -3,36 +3,32 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#050507" />
-  <title>SOLDOUT.ERA — Indore Nightlife · Guestlist, VIP &amp; Tables</title>
+  <meta name="theme-color" content="#0a0a0a" />
+  <title>SOLDOUT.ERA — Indore Nightlife · Guestlist &amp; Tables</title>
   <link rel="icon" type="image/png" sizes="64x64" href="/favicon-64x64.png" />
   <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <div class="ambient-bg" aria-hidden="true"></div>
-
   <header class="topbar">
     <div class="topbar-inner">
-      <div class="brand" id="brand-home" role="button" tabindex="0">
-        <div class="logo-emblem" aria-hidden="true">
-          <img src="/logo.png" alt="SOLDOUT.ERA" class="logo-img" />
-        </div>
-        <div class="brand-meta">
-          <div class="brand-name">SOLDOUT.ERA</div>
-          <div class="brand-tag">Indore Nightlife · Guestlist &amp; Tables</div>
-        </div>
-      </div>
+      <button type="button" class="brand" id="brand-home">
+        <img src="/logo.png" alt="SOLDOUT.ERA" class="logo-img" />
+        <span class="brand-text">
+          <span class="brand-name">SOLDOUT.ERA</span>
+          <span class="brand-tag">INDORE</span>
+        </span>
+      </button>
 
-      <nav class="nav-tabs" id="nav-tabs">
-        <button class="nav-btn active" data-view="events">Drops &amp; Clubs</button>
-        <button class="nav-btn hidden" data-view="passes" id="nav-passes">My QR Passes</button>
-        <button class="nav-btn hidden" data-view="admin" id="nav-admin">Host Console</button>
-        <button class="nav-btn hidden" data-view="door" id="nav-door">Gate Check-In</button>
+      <nav class="nav-tabs" id="nav-tabs" aria-label="Primary navigation">
+        <button type="button" class="nav-btn active" data-view="events">Drops &amp; Clubs</button>
+        <button type="button" class="nav-btn hidden" data-view="passes" id="nav-passes">My QR Passes</button>
+        <button type="button" class="nav-btn hidden" data-view="admin" id="nav-admin">Host Console</button>
+        <button type="button" class="nav-btn hidden" data-view="door" id="nav-door">Gate Check-In</button>
       </nav>
 
       <div class="topbar-right">
@@ -42,127 +38,91 @@
   </header>
 
   <main class="container">
-    <!-- EVENTS DISCOVERY VIEW -->
+    <!-- DROPS & CLUBS -->
     <section id="view-events" class="view active">
       <div class="hero">
-        <div class="hero-left">
-          <div class="hero-kicker">
-            <span class="pulse-dot"></span>
-            <span>INDORE NIGHTLIFE · @SOLDOUT.ERA</span>
-          </div>
-          <h1>WHERE INDORE<br /><span class="text-crimson">KNOWS TO LOOK.</span></h1>
-          <p class="hero-sub">
-            Skip promoter DMs. Sign in in one tap with Google, lock official club guestlists before cutoff,
-            or request VIP bottle tables across Indore’s top venues—with instant QR entry.
-          </p>
-          <div class="hero-actions">
-            <a href="#events-section" class="btn btn-primary btn-lg">Explore Tonight’s Lineup</a>
-            <a href="https://chat.whatsapp.com/J6eEX65ZuInGVgOgJtkHe6" id="hero-whatsapp-link" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-lg">
-              WhatsApp Community ↗
-            </a>
-          </div>
-        </div>
-
-        <div class="hero-right">
-          <div class="hero-emblem-card">
-            <div class="emblem-ring">
-              <div class="emblem-inner">
-                <img src="/logo.png" alt="SOLDOUT — NIGHTLIFE.ERA" class="hero-logo-img" />
-              </div>
-            </div>
-            <div class="hero-stats">
-              <div class="stat-item">
-                <span class="stat-val" id="hero-venue-count">4</span>
-                <span class="stat-lbl">Live Drops</span>
-              </div>
-              <div class="stat-divider"></div>
-              <div class="stat-item">
-                <span class="stat-val">QR</span>
-                <span class="stat-lbl">Instant Pass</span>
-              </div>
-              <div class="stat-divider"></div>
-              <div class="stat-item">
-                <span class="stat-val">VIP</span>
-                <span class="stat-lbl">Tables &amp; List</span>
-              </div>
-            </div>
-            <div class="role-status-pill" id="role-hint">
-              Sign in with Google or Email to lock your guestlist spot
-            </div>
-          </div>
+        <div class="hero-kicker">INDORE NIGHTLIFE · @SOLDOUT.ERA</div>
+        <h1>TONIGHT IN <span class="text-accent">INDORE.</span></h1>
+        <p class="hero-sub">
+          Get on the list before cutoff. Lock your table. Show your QR at the door.
+        </p>
+        <div class="hero-actions">
+          <a href="#events-section" class="btn btn-primary">See tonight’s list</a>
+          <a href="https://chat.whatsapp.com/J6eEX65ZuInGVgOgJtkHe6" id="hero-whatsapp-link" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">
+            WhatsApp group ↗
+          </a>
         </div>
       </div>
 
       <section id="events-section" class="catalog-section">
         <div class="catalog-bar">
-          <div class="venue-pills" id="venue-pills"></div>
+          <div class="venue-tabs" id="venue-pills" role="tablist" aria-label="Filter by venue"></div>
           <div class="catalog-right">
-            <span class="ist-clock-pill" id="ist-clock-pill" title="Live IST club time"></span>
+            <span class="ist-clock" id="ist-clock-pill" title="Current IST time"></span>
             <div class="search-wrap">
-              <span class="search-icon" aria-hidden="true">⌕</span>
-              <input type="search" id="search-events" class="input" placeholder="Search venue, DJ, genre..." />
+              <input type="search" id="search-events" class="input" placeholder="Search club, DJ, genre..." aria-label="Search events" />
             </div>
           </div>
         </div>
 
-        <div id="events-grid" class="events-grid"></div>
+        <div id="events-grid" class="events-list"></div>
       </section>
     </section>
 
-    <!-- MY PASSES VIEW -->
+    <!-- MY QR PASSES -->
     <section id="view-passes" class="view">
       <div class="section-head">
         <div>
-          <span class="eyebrow">DIGITAL ENTRY WALLET</span>
-          <h2>My QR Passes &amp; Table Requests</h2>
-          <p class="muted">Present your QR code at the venue gate prior to your tier cutoff time.</p>
+          <span class="eyebrow">ENTRY TICKETS</span>
+          <h2>My QR Passes</h2>
+          <p class="muted">Show this at the gate before list cutoff.</p>
         </div>
-        <button class="btn btn-secondary" id="refresh-passes-btn">Refresh Passes</button>
+        <button type="button" class="btn btn-secondary" id="refresh-passes-btn">Refresh</button>
       </div>
-      <div id="passes-grid" class="passes-grid"></div>
+      <div id="passes-grid" class="tickets-list"></div>
     </section>
 
-    <!-- ADMIN / HOST CONSOLE VIEW -->
+    <!-- HOST CONSOLE -->
     <section id="view-admin" class="view">
       <div class="section-head">
         <div>
-          <span class="role-badge role-admin">HOST / ADMIN ACCESS</span>
-          <h2 style="margin-top:0.35rem;">SOLDOUT.ERA Host Console</h2>
-          <p class="muted">Manage drops, verify UPI payments, export buyer lists, archive old events, and assign staff roles.</p>
+          <span class="eyebrow">BACKSTAGE</span>
+          <h2>Host Console</h2>
+          <p class="muted">Manage drops, flyers, guestlists, table approvals, UPI settings, and gate staff.</p>
         </div>
       </div>
 
       <div class="kpi-grid" id="admin-kpis"></div>
 
       <div class="subtabs">
-        <button class="subtab-btn active" data-admintab="bookings">Guestlist &amp; Bookings</button>
-        <button class="subtab-btn" data-admintab="create">+ List New Drop</button>
-        <button class="subtab-btn" data-admintab="flyers">Event Flyers</button>
-        <button class="subtab-btn" data-admintab="manage">Venues &amp; Archive</button>
-        <button class="subtab-btn" data-admintab="buyers">Buyers CRM</button>
-        <button class="subtab-btn" data-admintab="users">Access Roles</button>
-        <button class="subtab-btn" data-admintab="settings">UPI &amp; Settings</button>
+        <button type="button" class="subtab-btn active" data-admintab="bookings">Guestlist &amp; Bookings</button>
+        <button type="button" class="subtab-btn" data-admintab="create">+ List New Drop</button>
+        <button type="button" class="subtab-btn" data-admintab="flyers">Event Flyers</button>
+        <button type="button" class="subtab-btn" data-admintab="manage">Venues &amp; Archive</button>
+        <button type="button" class="subtab-btn" data-admintab="buyers">Buyers CRM</button>
+        <button type="button" class="subtab-btn" data-admintab="users">Access Roles</button>
+        <button type="button" class="subtab-btn" data-admintab="settings">UPI &amp; Settings</button>
       </div>
 
       <!-- Admin Tab: Bookings -->
       <div id="admintab-bookings" class="admintab active">
         <div class="toolbar">
-          <select id="admin-filter-event" class="input"><option value="">All Venues / Drops</option></select>
-          <select id="admin-filter-status" class="input">
+          <select id="admin-filter-event" class="input" aria-label="Filter by event"><option value="">All Venues / Drops</option></select>
+          <select id="admin-filter-status" class="input" aria-label="Filter by status">
             <option value="">All Statuses</option>
             <option value="confirmed">Confirmed</option>
             <option value="pending">Pending Approval</option>
             <option value="checked_in">Checked In</option>
             <option value="cancelled">Cancelled</option>
           </select>
-          <input type="search" id="admin-filter-search" class="input" placeholder="Search guest, pass code, UTR, promoter..." />
-          <button class="btn btn-secondary" id="export-csv-btn">Export CSV</button>
+          <input type="search" id="admin-filter-search" class="input" placeholder="Search name, code, UTR, promo..." aria-label="Search bookings" />
+          <button type="button" class="btn btn-secondary" id="export-csv-btn">Export CSV</button>
         </div>
         <div class="table-wrap">
           <table class="data-table">
             <thead>
               <tr>
-                <th>Pass Code</th>
+                <th>Code</th>
                 <th>Guest</th>
                 <th>Venue &amp; Night</th>
                 <th>Tier &amp; Payment</th>
@@ -178,40 +138,40 @@
 
       <!-- Admin Tab: Create Event -->
       <div id="admintab-create" class="admintab">
-        <form id="create-event-form" class="card" style="display:flex;flex-direction:column;gap:1.4rem;">
+        <form id="create-event-form" class="panel stack-lg">
           <div>
             <span class="eyebrow">NEW LISTING</span>
-            <h3>Publish a Club Night to SOLDOUT.ERA</h3>
-            <p class="muted">Configure venue metadata, entry rules, and guestlist / VIP table tiers.</p>
+            <h3>List a Club Night</h3>
+            <p class="muted">Set venue details, flyer poster, and entry tiers.</p>
           </div>
 
           <div class="form-section">
             <div class="form-section-head">
               <div>
-                <div class="step-tag">01 · VENUE &amp; NIGHT DETAILS</div>
-                <div class="muted">Displayed on the main drop card and guest passes</div>
+                <div class="step-tag">01 / VENUE &amp; NIGHT</div>
+                <div class="muted">Shown on the main event list and passes</div>
               </div>
             </div>
 
             <div class="form-grid">
               <label class="field">
-                <span class="field-label">Club / Venue Name <span class="req">*</span></span>
+                <span class="field-label">Club / Venue <span class="req">*</span></span>
                 <input type="text" name="club_name" required placeholder="e.g. ATHOS, XIREX, STUDIO XO" />
               </label>
               <label class="field">
-                <span class="field-label">Event / Night Title <span class="req">*</span></span>
-                <input type="text" name="title" required placeholder="e.g. Unholy Saturday · Midnight Edition" />
+                <span class="field-label">Night Title <span class="req">*</span></span>
+                <input type="text" name="title" required placeholder="e.g. Unholy Saturday" />
               </label>
               <label class="field">
                 <span class="field-label">City <span class="req">*</span></span>
                 <input type="text" name="city" required value="Indore" />
               </label>
               <label class="field">
-                <span class="field-label">Venue Address</span>
+                <span class="field-label">Address</span>
                 <input type="text" name="venue_address" placeholder="e.g. High Street Apollo, Indore" />
               </label>
               <label class="field">
-                <span class="field-label">Event Date <span class="req">*</span></span>
+                <span class="field-label">Date <span class="req">*</span></span>
                 <input type="date" name="event_date" required />
               </label>
               <label class="field">
@@ -230,78 +190,78 @@
 
             <div class="form-grid">
               <div class="field">
-                <span class="field-label">Card Theme Mood (Fallback)</span>
+                <span class="field-label">Fallback Banner Tone</span>
                 <input type="hidden" name="cover_gradient" id="cover-gradient-input" value="linear-gradient(145deg, #991b1b 0%, #3b0712 52%, #070709 100%)" />
                 <div class="swatch-row" id="gradient-swatches"></div>
               </div>
 
               <div class="field">
-                <span class="field-label">Upload Event Flyer / Poster (Optional)</span>
+                <span class="field-label">Flyer / Poster (Optional)</span>
                 <div class="flyer-upload-box">
                   <input type="file" id="create-flyer-file" accept="image/png,image/jpeg,image/webp" class="hidden" />
                   <input type="hidden" name="flyer_image" id="create-flyer-data" value="" />
-                  <label for="create-flyer-file" class="btn btn-secondary btn-sm">Choose Poster Image</label>
+                  <label for="create-flyer-file" class="btn btn-secondary btn-sm">Choose Image</label>
                   <button type="button" id="create-flyer-clear" class="btn btn-danger btn-sm hidden">Remove</button>
-                  <span class="muted" id="create-flyer-status">Auto-compressed for fast loading</span>
+                  <span class="muted" id="create-flyer-status">Auto-compressed for mobile</span>
                 </div>
                 <div id="create-flyer-preview" class="flyer-preview hidden"></div>
               </div>
             </div>
 
             <label class="field">
-              <span class="field-label">Lineup &amp; Door Policy Notes</span>
-              <textarea name="description" rows="2" placeholder="DJ lineup, bottle minimums, entry cutoff terms..."></textarea>
+              <span class="field-label">Door Notes / Lineup</span>
+              <textarea name="description" rows="2" placeholder="DJ lineup, bottle minimums, entry rules..."></textarea>
             </label>
           </div>
 
           <div class="form-section">
             <div class="form-section-head">
               <div>
-                <div class="step-tag">02 · ENTRY TIERS &amp; GUESTLIST RULES</div>
-                <div class="muted">Set prices, cutoff times, capacity limits, and host approval</div>
+                <div class="step-tag">02 / GUESTLIST &amp; TABLE TIERS</div>
+                <div class="muted">Prices, cutoff times, and capacities</div>
               </div>
-              <button type="button" class="btn btn-secondary btn-sm" id="add-tier-btn">+ Add Another Tier</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="add-tier-btn">+ Add Tier</button>
             </div>
-            <div id="tier-rows" style="display:flex;flex-direction:column;gap:0.9rem;"></div>
+            <div id="tier-rows" class="stack-md"></div>
           </div>
 
-          <div style="display:flex;justify-content:flex-end;gap:0.75rem;">
-            <button type="submit" class="btn btn-primary btn-lg">Publish Drop Live</button>
+          <div class="form-actions-end">
+            <button type="submit" class="btn btn-primary btn-lg">Publish Night</button>
           </div>
         </form>
       </div>
 
       <!-- Admin Tab: Event Flyers Uploader -->
       <div id="admintab-flyers" class="admintab">
-        <div class="card" style="margin-bottom:1.1rem;">
-          <span class="eyebrow">POSTER &amp; BANNER MANAGER</span>
-          <h3>Upload or Replace Event Flyers</h3>
-          <p class="muted">Upload your party poster for any club night—images are automatically resized and compressed for instant mobile loading.</p>
+        <div class="panel" style="margin-bottom:16px;">
+          <span class="eyebrow">FLYERS</span>
+          <h3>Event Posters</h3>
+          <p class="muted">Upload or replace the poster for any listed night.</p>
         </div>
         <div id="admin-flyers-grid" class="flyers-admin-grid"></div>
       </div>
 
       <!-- Admin Tab: Manage Events & Archive -->
       <div id="admintab-manage" class="admintab">
-        <div class="card" style="margin-bottom:1.1rem;display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;">
+        <div class="panel archive-bar">
           <div>
-            <h3>Archive Past Events &amp; Free Storage</h3>
-            <p class="muted">Saves all guest contacts into <strong>Buyers CRM</strong>, then purges finished events &amp; old tickets prior to today.</p>
+            <h3>Archive Past Nights</h3>
+            <p class="muted">Keeps guest contacts in Buyers CRM, removes expired events and old tickets before today.</p>
           </div>
-          <button class="btn btn-danger" id="archive-past-btn">Archive Past Events</button>
+          <button type="button" class="btn btn-danger" id="archive-past-btn">Archive Past Events</button>
         </div>
         <div id="admin-events-list" class="admin-events-list"></div>
       </div>
 
       <!-- Admin Tab: Buyers CRM -->
       <div id="admintab-buyers" class="admintab">
-        <div class="card">
-          <div class="section-head" style="margin-bottom:1rem;">
+        <div class="panel">
+          <div class="section-head" style="margin-bottom:16px;">
             <div>
-              <h3>Buyers &amp; Guest CRM</h3>
-              <p class="muted">Persistent audience list preserved even after past events are archived.</p>
+              <h3>Buyers CRM</h3>
+              <p class="muted">Saved guest contacts across all nights.</p>
             </div>
-            <button class="btn btn-secondary btn-sm" id="export-buyers-btn">Export Buyers CSV</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="export-buyers-btn">Export CSV</button>
           </div>
           <div class="table-wrap">
             <table class="data-table">
@@ -323,10 +283,10 @@
 
       <!-- Admin Tab: Users & Roles -->
       <div id="admintab-users" class="admintab">
-        <div class="card">
-          <h3>Role-Based Access Management</h3>
-          <p class="muted" style="margin:0.35rem 0 1.15rem;">
-            All Google &amp; email signups start as <strong>guest</strong>. Assign <strong>door</strong> access to gate staff or <strong>admin</strong> to co-hosts.
+        <div class="panel">
+          <h3>Access Roles</h3>
+          <p class="muted" style="margin:4px 0 16px;">
+            Public signups start as guest. Assign door to gate staff or admin to co-hosts.
           </p>
           <div class="table-wrap">
             <table class="data-table">
@@ -335,8 +295,8 @@
                   <th>User</th>
                   <th>Email</th>
                   <th>Auth</th>
-                  <th>Current Role</th>
-                  <th>Assign Role</th>
+                  <th>Role</th>
+                  <th>Change Role</th>
                 </tr>
               </thead>
               <tbody id="admin-users-body"></tbody>
@@ -347,37 +307,37 @@
 
       <!-- Admin Tab: UPI & Settings -->
       <div id="admintab-settings" class="admintab">
-        <form id="settings-form" class="card" style="display:flex;flex-direction:column;gap:1.1rem;max-width:640px;">
+        <form id="settings-form" class="panel stack-md" style="max-width:640px;">
           <div>
-            <span class="eyebrow">0% FEE PAYMENTS &amp; BRANDING</span>
-            <h3>Host UPI &amp; Community Settings</h3>
-            <p class="muted">Add your UPI ID to show guests a dynamic UPI QR + UTR verification box on paid passes and tables (0% gateway fee).</p>
+            <span class="eyebrow">PAYMENTS &amp; WHATSAPP</span>
+            <h3>Host Settings</h3>
+            <p class="muted">Configure UPI ID for paid tables/passes and WhatsApp confirmation routing.</p>
           </div>
 
           <label class="field">
             <span class="field-label">Host / Club UPI ID (VPA)</span>
-            <input type="text" name="upi_id" placeholder="e.g. soldoutera@okaxis (leave blank for Pay at Gate only)" />
+            <input type="text" name="upi_id" placeholder="e.g. soldoutera@okaxis (leave blank for Pay at Gate)" />
           </label>
           <label class="field">
-            <span class="field-label">UPI Payee Display Name</span>
+            <span class="field-label">UPI Payee Name</span>
             <input type="text" name="upi_name" placeholder="SOLDOUT.ERA" />
           </label>
           <label class="field">
-            <span class="field-label">WhatsApp Community Link</span>
+            <span class="field-label">WhatsApp Group Link</span>
             <input type="url" name="whatsapp_url" placeholder="https://chat.whatsapp.com/..." />
           </label>
           <label class="field">
-            <span class="field-label">Host WhatsApp Number (for Booking Confirmations)</span>
+            <span class="field-label">Host WhatsApp Number (Booking Confirmations)</span>
             <div class="input-group">
               <span class="input-prefix">+91</span>
               <input type="tel" name="host_whatsapp_phone" placeholder="10-digit WhatsApp number" />
             </div>
-            <span class="muted">Guests get a 1-tap button after booking to send their confirmation to this number.</span>
+            <span class="muted">Guests get a one-tap button after booking to message this number.</span>
           </label>
           <label class="field">
-            <span class="field-label">Auto-Alert CallMeBot API Key (Optional, ₹0)</span>
-            <input type="text" name="callmebot_apikey" placeholder="Optional — for instant silent WhatsApp alerts to host" />
-            <span class="muted">Free personal alert: message "I allow callmebot to send me messages" to CallMeBot on WhatsApp and paste your key here.</span>
+            <span class="field-label">CallMeBot API Key (Optional Auto-Alert)</span>
+            <input type="text" name="callmebot_apikey" placeholder="Optional — silent WhatsApp alerts to host" />
+            <span class="muted">Send "I allow callmebot to send me messages" to CallMeBot on WhatsApp to get a free key.</span>
           </label>
           <label class="field">
             <span class="field-label">Primary City</span>
@@ -391,34 +351,37 @@
       </div>
     </section>
 
-    <!-- DOOR CHECK-IN VIEW -->
+    <!-- GATE CHECK-IN -->
     <section id="view-door" class="view">
       <div class="section-head">
         <div>
-          <span class="role-badge role-door">GATE / DOOR STAFF</span>
-          <h2 style="margin-top:0.35rem;">Door Check-In &amp; QR Verification</h2>
-          <p class="muted">Select your club gate, scan a guest QR ticket, or search by pass code / name.</p>
+          <span class="eyebrow">DOOR / GATE</span>
+          <h2>Gate Check-In</h2>
+          <p class="muted">Select your club gate, scan QR, or enter pass code / name.</p>
         </div>
-        <div style="display:flex;gap:0.65rem;align-items:center;flex-wrap:wrap;">
-          <span class="ist-clock-pill" id="door-ist-clock"></span>
-          <select id="door-venue-filter" class="input" style="width:auto;min-width:210px;">
+        <div class="gate-controls">
+          <span class="ist-clock" id="door-ist-clock"></span>
+          <select id="door-venue-filter" class="input gate-select" aria-label="Select gate venue">
             <option value="">All Venues / Gates</option>
           </select>
-          <button class="btn btn-primary" id="door-cam-btn">Open Camera Scanner</button>
         </div>
       </div>
 
-      <div class="card">
+      <div class="panel">
+        <div class="gate-action-row">
+          <button type="button" class="btn btn-primary btn-lg gate-scan-btn" id="door-cam-btn">Scan QR Camera</button>
+        </div>
+
         <form id="door-lookup-form" class="door-lookup-form">
-          <input type="text" id="door-query" class="input input-lg" placeholder="Scan QR, enter pass code, or guest name..." />
-          <button type="submit" class="btn btn-primary btn-lg">Verify Pass</button>
+          <input type="text" id="door-query" class="input input-lg" placeholder="Code or guest name..." aria-label="Pass code or guest name" />
+          <button type="submit" class="btn btn-secondary btn-lg">Check</button>
         </form>
 
         <div id="door-scanner-box" class="scanner-box hidden">
           <video id="door-video" playsinline muted></video>
           <canvas id="door-canvas" class="hidden"></canvas>
-          <div style="display:flex;gap:0.75rem;align-items:center;">
-            <span class="muted">Point camera at guest QR code...</span>
+          <div class="scanner-footer">
+            <span class="muted">Point camera at QR code</span>
             <button type="button" class="btn btn-danger btn-sm" id="door-cam-stop">Stop Camera</button>
           </div>
         </div>
@@ -426,10 +389,10 @@
         <div id="door-results" class="door-results"></div>
       </div>
 
-      <div class="card" style="margin-top: 1.5rem;">
-        <div class="section-head" style="margin-bottom: 0.9rem;">
-          <h3>Live Gate Queue &amp; Recent Check-Ins</h3>
-          <button class="btn btn-secondary btn-sm" id="refresh-door-btn">Refresh</button>
+      <div class="panel" style="margin-top:24px;">
+        <div class="section-head" style="margin-bottom:16px;">
+          <h3>Gate Queue &amp; Check-Ins</h3>
+          <button type="button" class="btn btn-secondary btn-sm" id="refresh-door-btn">Refresh</button>
         </div>
         <div id="door-recent-list" class="door-recent-list"></div>
       </div>
@@ -438,37 +401,33 @@
 
   <footer class="footer">
     <div class="footer-inner">
-      <div class="footer-brand">
-        <strong>SOLDOUT.ERA</strong> · Where Indore knows to look.
-      </div>
+      <div class="footer-brand">SOLDOUT.ERA · INDORE</div>
       <div class="footer-links">
-        <span>Guestlist · VIP · Tables</span>
-        <a href="https://chat.whatsapp.com/J6eEX65ZuInGVgOgJtkHe6" id="footer-whatsapp-link" target="_blank" rel="noopener noreferrer">WhatsApp Group ↗</a>
+        <span>@soldout.era</span>
+        <a href="https://chat.whatsapp.com/J6eEX65ZuInGVgOgJtkHe6" id="footer-whatsapp-link" target="_blank" rel="noopener noreferrer">WhatsApp group ↗</a>
       </div>
     </div>
   </footer>
 
   <!-- BOOKING MODAL -->
-  <div id="booking-modal" class="modal hidden" role="dialog" aria-modal="true">
+  <div id="booking-modal" class="modal hidden" role="dialog" aria-modal="true" aria-label="Event reservation">
     <div class="modal-backdrop" data-close="booking-modal"></div>
     <div class="modal-card">
-      <button class="modal-close" data-close="booking-modal">&times;</button>
+      <button type="button" class="modal-close" data-close="booking-modal" aria-label="Close">&times;</button>
       <div id="booking-modal-body"></div>
     </div>
   </div>
 
   <!-- AUTH MODAL -->
-  <div id="auth-modal" class="modal hidden" role="dialog" aria-modal="true">
+  <div id="auth-modal" class="modal hidden" role="dialog" aria-modal="true" aria-label="Account sign in">
     <div class="modal-backdrop" data-close="auth-modal"></div>
     <div class="modal-card modal-sm">
-      <button class="modal-close" data-close="auth-modal">&times;</button>
+      <button type="button" class="modal-close" data-close="auth-modal" aria-label="Close">&times;</button>
 
       <div class="auth-brand-head">
-        <div class="logo-emblem logo-emblem-lg" aria-hidden="true">
-          <img src="/logo.png" alt="SOLDOUT.ERA" class="logo-img" />
-        </div>
-        <h3 style="font-size:1.12rem;margin-top:0.2rem;">SOLDOUT.ERA Access</h3>
-        <p class="muted">One-tap sign in with Google, or use email</p>
+        <img src="/logo.png" alt="SOLDOUT.ERA" class="auth-logo-img" />
+        <h3>SOLDOUT.ERA</h3>
+        <p class="muted">Sign in to get on the list or book a table.</p>
       </div>
 
       <button type="button" id="google-login-btn" class="btn-google">
@@ -481,21 +440,21 @@
         <span>Continue with Google</span>
       </button>
 
-      <div class="auth-divider">or with email</div>
+      <div class="auth-divider">or email</div>
 
       <div class="auth-tabs">
-        <button class="auth-tab active" data-authtab="login">Sign In</button>
-        <button class="auth-tab" data-authtab="register">Create Guest Pass</button>
+        <button type="button" class="auth-tab active" data-authtab="login">Sign In</button>
+        <button type="button" class="auth-tab" data-authtab="register">Register</button>
       </div>
 
       <form id="login-form" class="auth-form active">
         <label class="field">
-          <span class="field-label">Email Address <span class="req">*</span></span>
+          <span class="field-label">Email <span class="req">*</span></span>
           <input type="email" name="email" required placeholder="you@gmail.com" />
         </label>
         <label class="field">
           <span class="field-label">Password <span class="req">*</span></span>
-          <input type="password" name="password" required placeholder="Enter your password" />
+          <input type="password" name="password" required placeholder="Password" />
         </label>
         <button type="submit" class="btn btn-primary btn-lg full-w">Sign In</button>
       </form>
@@ -506,26 +465,26 @@
           <input type="text" name="name" required placeholder="Name as per Gov ID" />
         </label>
         <label class="field">
-          <span class="field-label">Email Address <span class="req">*</span></span>
+          <span class="field-label">Email <span class="req">*</span></span>
           <input type="email" name="email" required placeholder="you@gmail.com" />
         </label>
         <label class="field">
           <span class="field-label">WhatsApp Number</span>
           <div class="input-group">
             <span class="input-prefix">+91</span>
-            <input type="tel" name="phone" placeholder="10-digit WhatsApp number" />
+            <input type="tel" name="phone" placeholder="10-digit mobile number" />
           </div>
         </label>
         <label class="field">
           <span class="field-label">Password (min 6 chars) <span class="req">*</span></span>
-          <input type="password" name="password" required minlength="6" placeholder="Create a password" />
+          <input type="password" name="password" required minlength="6" placeholder="Create password" />
         </label>
-        <button type="submit" class="btn btn-primary btn-lg full-w">Create Guest Account</button>
+        <button type="submit" class="btn btn-primary btn-lg full-w">Create Account</button>
       </form>
     </div>
   </div>
 
-  <div id="toast" class="toast hidden"></div>
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <script src="/vendor/jsQR.js"></script>
   <script type="module" src="/app.js"></script>

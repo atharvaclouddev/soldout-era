@@ -313,17 +313,15 @@ function renderAuthUI() {
   const navPasses = document.getElementById('nav-passes');
   const navAdmin = document.getElementById('nav-admin');
   const navDoor = document.getElementById('nav-door');
-  const roleHint = document.getElementById('role-hint');
 
   if (!state.user) {
     authArea.innerHTML = `
-      <button class="btn btn-secondary btn-sm" id="open-login-btn">Sign In</button>
-      <button class="btn btn-primary btn-sm" id="open-register-btn">Get Pass</button>
+      <button type="button" class="auth-text-link" id="open-login-btn">Log in</button>
+      <button type="button" class="btn btn-primary btn-sm" id="open-register-btn">Get on the list</button>
     `;
     navPasses.classList.add('hidden');
     navAdmin.classList.add('hidden');
     navDoor.classList.add('hidden');
-    if (roleHint) roleHint.textContent = 'Sign in with Google or Email to lock your guestlist spot';
     document.getElementById('open-login-btn').onclick = () => openAuthModal('login');
     document.getElementById('open-register-btn').onclick = () => openAuthModal('register');
     if (['passes', 'admin', 'door'].includes(state.currentView)) switchView('events');
@@ -332,12 +330,13 @@ function renderAuthUI() {
 
   const role = state.user.role;
   const isHost = ['admin', 'root'].includes(role);
+  const isStaff = ['root', 'admin', 'door'].includes(role);
   authArea.innerHTML = `
     <div class="user-chip">
-      <span class="role-badge role-${esc(role)}">${esc(role)}</span>
+      ${isStaff ? `<span class="role-badge role-${esc(role)}">${esc(role)}</span>` : ''}
       <span>${esc(state.user.name)}</span>
     </div>
-    <button class="btn btn-secondary btn-sm" id="logout-btn">Log Out</button>
+    <button type="button" class="auth-text-link" id="logout-btn">Log out</button>
   `;
   document.getElementById('logout-btn').onclick = logout;
 
@@ -402,18 +401,34 @@ async function loadEvents() {
   renderEventsGrid();
 }
 
+function getRowDateParts(isoDate) {
+  const m = String(isoDate || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return { day: '--', monthWeek: String(isoDate || '') };
+  const year = Number(m[1]);
+  const monthIdx = Number(m[2]) - 1;
+  const day = Number(m[3]);
+  const dt = new Date(Date.UTC(year, monthIdx, day));
+  const weekdays = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+  const monthShort = (MONTHS[monthIdx] || m[2]).slice(0, 3).toUpperCase();
+  const weekShort = weekdays[dt.getUTCDay()] || '';
+  return {
+    day: String(day).padStart(2, '0'),
+    monthWeek: `${monthShort} · ${weekShort}`
+  };
+}
+
 function renderVenuePills() {
   const venues = ['All', ...new Set(state.events.map((e) => e.club_name))];
   const container = document.getElementById('venue-pills');
   container.innerHTML = venues
     .map(
       (v) =>
-        `<button class="venue-pill ${state.selectedVenue === v ? 'active' : ''}" data-venue="${esc(v)}">${
+        `<button type="button" role="tab" aria-selected="${state.selectedVenue === v ? 'true' : 'false'}" class="venue-tab ${state.selectedVenue === v ? 'active' : ''}" data-venue="${esc(v)}">${
           v === 'All' ? 'All Venues' : esc(v)
         }</button>`
     )
     .join('');
-  container.querySelectorAll('.venue-pill').forEach((btn) => {
+  container.querySelectorAll('.venue-tab').forEach((btn) => {
     btn.onclick = () => {
       state.selectedVenue = btn.dataset.venue;
       renderVenuePills();
@@ -438,73 +453,122 @@ function renderEventsGrid() {
 
   const grid = document.getElementById('events-grid');
   if (!filtered.length) {
-    grid.innerHTML = `<div class="empty-state">No club nights match your filter.</div>`;
+    grid.innerHTML = `<div class="empty-state">No nights match your filter. Try All Venues.</div>`;
     return;
   }
 
   grid.innerHTML = filtered
     .map((ev) => {
-      const banner = getBannerAttrs(ev, 'event-banner');
-      const tiersHtml = (ev.tiers || [])
-        .map((t) => {
-          const cutInfo = t.cutoff_time ? getCutoffInfo(ev.event_date, ev.start_time, t.cutoff_time) : null;
-          return `
-          <div class="tier-chip">
-            <div style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;">
-              <strong>${esc(t.name)}</strong>
-              <span class="muted"> · ${t.cutoff_time ? `Cutoff ${esc(formatTime12h(t.cutoff_time))}` : 'All Night'} · ${t.remaining} left</span>
-              ${cutInfo ? `<span class="cutoff-pill ${cutInfo.cls}">${esc(cutInfo.label)}</span>` : ''}
-            </div>
-            <span class="tier-price ${t.price === 0 ? 'free' : ''}">${formatINR(t.price)}</span>
-          </div>`;
-        })
+      const dateParts = getRowDateParts(ev.event_date);
+      const tiers = ev.tiers || [];
+      const hasGuestTiers = tiers.some((t) => t.category !== 'table');
+      const hasTableTiers = tiers.some((t) => t.category === 'table');
+      const genres = String(ev.genre || '')
+        .split(/[·/,]/)
+        .map((g) => g.trim())
+        .filter(Boolean)
+        .slice(0, 3);
+
+      const firstCutoffTier = tiers.find((t) => t.cutoff_time);
+      const cutInfo = firstCutoffTier ? getCutoffInfo(ev.event_date, ev.start_time, firstCutoffTier.cutoff_time) : null;
+
+      const tiersSummary = tiers
+        .map(
+          (t) =>
+            `<span class="tier-summary-item"><strong>${esc(t.name)}</strong> <span>${formatINR(t.price)}</span>${
+              t.cutoff_time ? ` <span>(${esc(formatTime12h(t.cutoff_time))})</span>` : ''
+            }</span>`
+        )
         .join('');
 
+      const thumbHtml = ev.flyer_image
+        ? `<img src="${esc(ev.flyer_image)}" alt="${esc(ev.title)} flyer" loading="lazy" />`
+        : `<div class="event-thumb-fallback">
+             <span class="event-thumb-tag">${esc(dateParts.monthWeek)}</span>
+             <span class="event-thumb-club">${esc(ev.club_name)}</span>
+             <span class="event-thumb-tag">${esc(ev.city)}</span>
+           </div>`;
+
       return `
-        <article class="event-card">
-          <div class="${banner.cls}" style="${banner.style}">
-            <div class="event-banner-top">
+        <article class="event-row">
+          <div class="event-date-col">
+            <span class="event-day-num">${esc(dateParts.day)}</span>
+            <span class="event-date-meta">${esc(dateParts.monthWeek)}</span>
+            <span class="event-doors-mono">Doors ${esc(formatTime12h(ev.start_time))}</span>
+          </div>
+
+          <div class="event-thumb">
+            ${thumbHtml}
+          </div>
+
+          <div class="event-info">
+            <div class="event-topline">
               <span class="club-badge">${esc(ev.club_name)}</span>
-              <span class="city-badge">${esc(ev.city)} · ${esc(formatDatePretty(ev.event_date))}</span>
+              ${genres.map((g) => `<span class="genre-tag">${esc(g)}</span>`).join('')}
+              ${cutInfo ? `<span class="cutoff-pill ${cutInfo.cls}">${esc(cutInfo.label)}</span>` : ''}
             </div>
             <h3 class="event-title">${esc(ev.title)}</h3>
-          </div>
-          <div class="event-meta">
-            <div class="meta-row">
-              <span class="meta-chip">Doors ${esc(formatTime12h(ev.start_time))}</span>
-              <span class="meta-chip">${esc(ev.genre)}</span>
-              <span class="meta-chip">${esc(ev.age_limit)}</span>
+            <div class="event-meta">
+              <span>${esc(ev.venue_address)}</span>
+              <span>·</span>
+              <span>${esc(ev.age_limit)}</span>
+              <span>·</span>
+              <span>${esc(ev.dress_code)}</span>
             </div>
-            <div class="muted">${esc(ev.venue_address)}</div>
-            <div class="tier-chips">${tiersHtml}</div>
+            <div class="tier-summary-line">${tiersSummary}</div>
           </div>
-          <div class="event-footer">
-            <button class="btn btn-primary full-w book-event-btn" data-event-id="${ev.id}">
-              Reserve Guestlist / Table
-            </button>
+
+          <div class="event-cta-col">
+            ${
+              hasGuestTiers || !hasTableTiers
+                ? `<button type="button" class="btn btn-primary book-event-btn" data-event-id="${ev.id}" data-group="guestlist">Get on the list</button>`
+                : ''
+            }
+            ${
+              hasTableTiers
+                ? `<button type="button" class="btn btn-secondary book-event-btn" data-event-id="${ev.id}" data-group="table">Book a table</button>`
+                : ''
+            }
           </div>
         </article>`;
     })
     .join('');
 
   grid.querySelectorAll('.book-event-btn').forEach((btn) => {
-    btn.onclick = () => openBookingModal(Number(btn.dataset.eventId));
+    btn.onclick = () => openBookingModal(Number(btn.dataset.eventId), btn.dataset.group || 'guestlist');
   });
 }
 
-// --- Booking Modal (with Stepper & Optional Free UPI QR) ---
-function openBookingModal(eventId) {
+// --- Booking Modal (with Flyer Header, Guestlist / Table Mode Switch & UPI QR) ---
+function openBookingModal(eventId, initialGroup = 'guestlist') {
   const ev = state.events.find((e) => e.id === eventId);
   if (!ev) return;
 
   if (!state.user) {
     state.pendingBookEventId = eventId;
-    showToast('Sign in with Google or create a Guest pass to lock your reservation.', 'error');
+    showToast('Log in first to get on the list or lock a table.', 'error');
     openAuthModal('login');
     return;
   }
 
-  let selectedTier = ev.tiers.find((t) => t.remaining > 0) || ev.tiers[0];
+  const allTiers = ev.tiers || [];
+  const guestTiers = allTiers.filter((t) => t.category !== 'table');
+  const tableTiers = allTiers.filter((t) => t.category === 'table');
+
+  let activeGroup =
+    initialGroup === 'table' && tableTiers.length
+      ? 'table'
+      : guestTiers.length
+      ? 'guestlist'
+      : 'table';
+
+  const pickDefaultTier = (group) => {
+    const pool = group === 'table' ? tableTiers : guestTiers;
+    const list = pool.length ? pool : allTiers;
+    return list.find((t) => t.remaining > 0) || list[0];
+  };
+
+  let selectedTier = pickDefaultTier(activeGroup);
   let partySize = Math.min(2, selectedTier?.max_party_size || 1);
   let draftNames = [state.user.name || ''];
   let payMode = state.config.upiEnabled ? 'upi_utr' : 'pay_at_gate';
@@ -516,7 +580,14 @@ function openBookingModal(eventId) {
     const maxParty = selectedTier ? selectedTier.max_party_size : 1;
     partySize = Math.max(1, Math.min(maxParty, partySize));
 
-    const tiersList = ev.tiers
+    const visibleTiers =
+      activeGroup === 'table' && tableTiers.length
+        ? tableTiers
+        : guestTiers.length
+        ? guestTiers
+        : allTiers;
+
+    const tiersList = visibleTiers
       .map((t) => {
         const soldOut = t.remaining <= 0;
         const isSel = selectedTier && selectedTier.id === t.id;
@@ -524,12 +595,11 @@ function openBookingModal(eventId) {
         return `
           <div class="tier-option ${isSel ? 'selected' : ''}" data-tier-id="${t.id}" style="${soldOut ? 'opacity:0.42;pointer-events:none;' : ''}">
             <div>
-              <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                 <strong>${esc(t.name)}</strong>
-                <span class="role-badge role-${t.category === 'table' ? 'admin' : 'guest'}">${esc(t.category)}</span>
                 ${cutInfo ? `<span class="cutoff-pill ${cutInfo.cls}">${esc(cutInfo.label)}</span>` : ''}
               </div>
-              <div class="muted" style="margin-top:0.15rem;">${esc(t.description)} ${t.cutoff_time ? `· Cutoff ${esc(formatTime12h(t.cutoff_time))}` : ''}</div>
+              <div class="muted" style="margin-top:4px;">${esc(t.description)} ${t.cutoff_time ? `· Cutoff ${esc(formatTime12h(t.cutoff_time))}` : ''}</div>
               <div class="muted">${t.remaining} ${t.category === 'table' ? 'table(s)' : 'spot(s)'} left · Max ${t.max_party_size}</div>
             </div>
             <div class="tier-price ${t.price === 0 ? 'free' : ''}">${soldOut ? 'FULL' : formatINR(t.price)}</div>
@@ -545,28 +615,57 @@ function openBookingModal(eventId) {
 
     const isPaid = totalEstimate > 0;
     const showUpiSection = isPaid && state.config.upiEnabled;
-    const modalBanner = getBannerAttrs(ev, 'modal-banner');
+
+    const modalHeaderHtml = `
+      <div class="modal-banner ${ev.flyer_image ? 'has-flyer' : ''}">
+        ${
+          ev.flyer_image
+            ? `<img src="${esc(ev.flyer_image)}" alt="${esc(ev.title)} flyer" class="modal-flyer-hero" />`
+            : ''
+        }
+        <div class="${ev.flyer_image ? 'modal-banner-copy' : ''}">
+          <span class="club-badge">${esc(ev.club_name)} · ${esc(ev.city)}</span>
+          <h2 style="margin-top:8px;">${esc(ev.title)}</h2>
+          <div class="event-meta" style="margin-top:8px;">
+            <span>${esc(formatDatePretty(ev.event_date))} · Doors ${esc(formatTime12h(ev.start_time))}</span>
+            <span>·</span>
+            <span>${esc(ev.venue_address)}</span>
+            <span>·</span>
+            <span>${esc(ev.age_limit)}</span>
+            <span>·</span>
+            <span>${esc(ev.dress_code)}</span>
+          </div>
+          ${ev.description ? `<p class="muted" style="margin:8px 0 0;">${esc(ev.description)}</p>` : ''}
+        </div>
+      </div>`;
+
+    const modeSwitcherHtml =
+      guestTiers.length && tableTiers.length
+        ? `
+        <div>
+          <span class="field-label" style="margin-bottom:8px;display:block;">01 · Entry Type</span>
+          <div class="mode-switch">
+            <button type="button" class="mode-btn ${activeGroup === 'guestlist' ? 'active' : ''}" data-group="guestlist">Guestlist</button>
+            <button type="button" class="mode-btn ${activeGroup === 'table' ? 'active' : ''}" data-group="table">VIP Table</button>
+          </div>
+        </div>`
+        : '';
 
     body.innerHTML = `
-      <div class="${modalBanner.cls}" style="${modalBanner.style}">
-        <span class="club-badge">${esc(ev.club_name)} · ${esc(ev.city)}</span>
-        <h2 style="margin-top:0.55rem;">${esc(ev.title)}</h2>
-        <div class="meta-row" style="margin-top:0.45rem;">
-          <span class="meta-chip">${esc(formatDatePretty(ev.event_date))} · ${esc(formatTime12h(ev.start_time))}</span>
-          <span class="meta-chip">${esc(ev.dress_code)}</span>
-        </div>
-      </div>
+      ${modalHeaderHtml}
 
       <div class="modal-body-pad">
+        ${modeSwitcherHtml}
+
         <div>
-          <span class="field-label" style="margin-bottom:0.55rem;">01 · Select Entry Tier</span>
-          <div style="display:flex;flex-direction:column;gap:0.55rem;">
+          <span class="field-label" style="margin-bottom:8px;display:block;">${guestTiers.length && tableTiers.length ? '02' : '01'} · Choose Tier</span>
+          <div>
             ${tiersList}
           </div>
         </div>
 
-        <form id="confirm-booking-form" style="display:flex;flex-direction:column;gap:1rem;">
-          <span class="field-label">02 · Guest &amp; Entry Details</span>
+        <form id="confirm-booking-form" class="stack-md">
+          <span class="field-label">${guestTiers.length && tableTiers.length ? '03' : '02'} · Names &amp; Phone</span>
 
           <div class="form-grid">
             <div class="field">
@@ -688,6 +787,15 @@ function openBookingModal(eventId) {
       }
     };
 
+    body.querySelectorAll('.mode-btn').forEach((btn) => {
+      btn.onclick = () => {
+        activeGroup = btn.dataset.group;
+        selectedTier = pickDefaultTier(activeGroup);
+        partySize = Math.min(partySize, selectedTier?.max_party_size || 1);
+        renderModalContent();
+      };
+    });
+
     body.querySelectorAll('.tier-option').forEach((opt) => {
       opt.onclick = () => {
         const t = ev.tiers.find((x) => x.id === Number(opt.dataset.tierId));
@@ -729,29 +837,32 @@ function openBookingModal(eventId) {
         await loadEvents();
 
         const waUrl = buildHostWhatsAppUrl(booking);
+        const validForLine = `VALID FOR ${booking.party_size} ${booking.party_size === 1 ? 'GUEST' : 'GUESTS'} · ${esc(booking.tier_name)} · ${booking.cutoff_time ? `BEFORE ${esc(formatTime12h(booking.cutoff_time))}` : 'ALL NIGHT'}`;
         body.innerHTML = `
-          <div class="modal-banner ${ev.flyer_image ? 'has-flyer' : ''}" style="${ev.flyer_image ? `background-image:url('${esc(ev.flyer_image)}');background-color:#070709;` : `background:${esc(ev.cover_gradient)}`}">
-            <span class="status-badge status-${esc(booking.status)}">${booking.status === 'pending' ? 'Request Submitted' : 'Booking Confirmed'}</span>
-            <h2 style="margin-top:0.55rem;">${esc(booking.club_name)} — ${esc(booking.event_title)}</h2>
-            <div class="muted" style="margin-top:0.25rem;">${esc(formatDatePretty(booking.event_date))} · ${esc(formatTime12h(booking.start_time))}</div>
+          <div class="modal-banner">
+            <span class="status-badge status-${esc(booking.status)}">${booking.status === 'pending' ? 'Request Submitted' : 'Confirmed Pass'}</span>
+            <h2 style="margin-top:8px;">${esc(booking.club_name)} — ${esc(booking.event_title)}</h2>
+            <div class="muted" style="margin-top:4px;">${esc(formatDatePretty(booking.event_date))} · Doors ${esc(formatTime12h(booking.start_time))}</div>
           </div>
-          <div class="modal-body-pad" style="align-items:center;text-align:center;">
-            <div class="pass-qr-wrap" style="width:100%;justify-content:center;">
-              <img src="${booking.qr_data_url}" alt="QR Pass ${esc(booking.booking_code)}" />
-              <div style="text-align:left;font-size:0.86rem;display:flex;flex-direction:column;gap:0.25rem;">
-                <div><strong>Pass Code:</strong> <code>${esc(booking.booking_code)}</code></div>
-                <div><strong>Tier:</strong> ${esc(booking.tier_name)}</div>
-                <div><strong>Party (${booking.party_size}):</strong> ${esc((booking.guest_names || []).join(', '))}</div>
+          <div class="modal-body-pad">
+            <div class="ticket-valid-for">${validForLine}</div>
+            <div style="display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:center;padding:8px 0;">
+              <div class="pass-qr-wrap">
+                <img src="${booking.qr_data_url}" alt="QR Pass ${esc(booking.booking_code)}" />
+              </div>
+              <div style="display:flex;flex-direction:column;gap:6px;min-width:190px;">
+                <div><span class="ticket-meta-label">Pass Code</span><code class="ticket-code">${esc(booking.booking_code)}</code></div>
+                <div><span class="ticket-meta-label">Names</span><span>${esc((booking.guest_names || []).join(', '))}</span></div>
               </div>
             </div>
             ${
               waUrl
                 ? `<a href="${esc(waUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp btn-lg full-w">
-                     Send Booking Confirmation to Host on WhatsApp ↗
+                     Send Confirmation to Host on WhatsApp ↗
                    </a>`
                 : ''
             }
-            <button type="button" id="go-my-passes-btn" class="btn btn-secondary full-w">View in My QR Passes</button>
+            <button type="button" id="go-my-passes-btn" class="btn btn-secondary full-w">Open My QR Passes</button>
           </div>
         `;
         document.getElementById('go-my-passes-btn').onclick = async () => {
@@ -781,40 +892,59 @@ async function loadMyPasses() {
   grid.innerHTML = bookings
     .map((b) => {
       const waUrl = ['confirmed', 'pending'].includes(b.status) ? buildHostWhatsAppUrl(b) : '';
+      const validForLine = `VALID FOR ${b.party_size} ${b.party_size === 1 ? 'GUEST' : 'GUESTS'} · ${esc(b.tier_name)} · ${
+        b.cutoff_time ? `BEFORE ${esc(formatTime12h(b.cutoff_time))}` : 'ALL NIGHT'
+      }`;
       return `
-      <div class="pass-card">
-        <div class="pass-top">
+      <article class="ticket">
+        <div class="ticket-main">
           <div>
-            <span class="club-badge">${esc(b.club_name)}</span>
-            <h3 style="margin-top:0.5rem;">${esc(b.event_title)}</h3>
-            <div class="muted">${esc(formatDatePretty(b.event_date))} · ${esc(formatTime12h(b.start_time))} · ${esc(b.city)}</div>
+            <div class="ticket-head">
+              <div class="ticket-club">${esc(b.club_name)}</div>
+              <span class="status-badge status-${esc(b.status)}">${esc(b.status.replace('_', ' '))}</span>
+            </div>
+            <div class="ticket-event-title">${esc(b.event_title)}</div>
           </div>
-          <span class="status-badge status-${esc(b.status)}">${esc(b.status.replace('_', ' '))}</span>
-        </div>
 
-        <div class="pass-qr-wrap">
-          <img src="${b.qr_data_url}" alt="QR Code for ${esc(b.booking_code)}" />
-          <div style="font-size:0.84rem;display:flex;flex-direction:column;gap:0.22rem;">
-            <div><strong>Code:</strong> <code>${esc(b.booking_code)}</code></div>
-            <div><strong>Tier:</strong> ${esc(b.tier_name)} (${formatINR(b.price)})</div>
-            <div><strong>Cutoff:</strong> ${esc(b.cutoff_time ? formatTime12h(b.cutoff_time) : 'Standard')}</div>
-            <div><strong>Party (${b.party_size}):</strong> ${esc((b.guest_names || []).join(', '))}</div>
-            ${b.utr_number ? `<div><strong>UTR:</strong> <code>${esc(b.utr_number)}</code></div>` : ''}
+          <div class="ticket-valid-for">${validForLine}</div>
+
+          <div class="ticket-meta-grid">
+            <div>
+              <span class="ticket-meta-label">Date &amp; Doors</span>
+              <span class="ticket-meta-val">${esc(formatDatePretty(b.event_date))} · ${esc(formatTime12h(b.start_time))}</span>
+            </div>
+            <div>
+              <span class="ticket-meta-label">Names on Door</span>
+              <span class="ticket-meta-val">${esc((b.guest_names || []).join(', '))}</span>
+            </div>
+            <div>
+              <span class="ticket-meta-label">Venue</span>
+              <span class="ticket-meta-val">${esc(b.venue_address)}</span>
+            </div>
+            <div>
+              <span class="ticket-meta-label">${b.utr_number ? 'UTR Ref' : 'Tariff'}</span>
+              <span class="ticket-meta-val">${b.utr_number ? esc(b.utr_number) : formatINR(b.price)}</span>
+            </div>
           </div>
-        </div>
 
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
-          <span class="muted">${b.checked_in_at ? `Entered on ${esc(formatDateTimeUtc(b.checked_in_at))}` : esc(b.venue_address)}</span>
-          <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+          <div class="ticket-actions">
             ${waUrl ? `<a href="${esc(waUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp btn-sm">WhatsApp Host ↗</a>` : ''}
             ${
               ['confirmed', 'pending'].includes(b.status)
-                ? `<button class="btn btn-danger btn-sm cancel-pass-btn" data-id="${b.id}">Cancel</button>`
+                ? `<button type="button" class="btn btn-danger btn-sm cancel-pass-btn" data-id="${b.id}">Cancel Pass</button>`
                 : ''
             }
           </div>
         </div>
-      </div>`;
+
+        <div class="ticket-stub">
+          <div class="pass-qr-wrap">
+            <img src="${b.qr_data_url}" alt="QR Code for ${esc(b.booking_code)}" />
+          </div>
+          <code class="ticket-code">${esc(b.booking_code)}</code>
+          <span class="muted">${b.checked_in_at ? `In: ${esc(formatDateTimeUtc(b.checked_in_at))}` : 'Show at gate'}</span>
+        </div>
+      </article>`;
     })
     .join('');
 
